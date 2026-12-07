@@ -1,0 +1,182 @@
+name: Cut Legion Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: SemVer without the v prefix (for example 2.3.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Publish Legendary distribution in Legions
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      BACKEND_DIR: _release/Legendaries
+    steps:
+      - name: Check out Legions main
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check out matching Legendaries tag
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/Legendaries
+          ref: v${{ inputs.version }}
+          path: _release/Legendaries
+          token: ${{ secrets.CROSS_REPO_TOKEN || github.token }}
+
+      - name: Validate release train
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Version must be SemVer, e.g. 2.3.0" >&2
+            exit 1
+          fi
+          test "$(node -p "require('./package.json').version")" = "$VERSION"
+          test "$(node -p "require('./$BACKEND_DIR/package.json').version")" = "$VERSION"
+          test "$(git rev-parse "v$VERSION^{commit}")" = "$GITHUB_SHA"
+          test "$(git -C "$BACKEND_DIR" describe --exact-match --tags HEAD)" = "v$VERSION"
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.22.3
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            _release/Legendaries/package-lock.json
+
+      - name: Install Legions dependencies
+        run: npm ci
+
+      - name: Build Legions browser client
+        run: npm run build
+
+      - name: Install Legendaries dependencies
+        working-directory: ${{ env.BACKEND_DIR }}
+        run: npm ci
+
+      - name: Type-check and build Legendaries
+        working-directory: ${{ env.BACKEND_DIR }}
+        run: |
+          npm run typecheck
+          npm run build
+
+      - name: Assemble portable zip archive
+        run: |
+          PKG_DIR="release/legendary-v$VERSION"
+          rm -rf release "$BACKEND_DIR/Legion"
+          mkdir -p "$PKG_DIR/Legion"
+          cp -R dist/Legion/. "$PKG_DIR/Legion/"
+          cp "$BACKEND_DIR/package.json" "$BACKEND_DIR/package-lock.json" "$PKG_DIR/"
+          cp -R "$BACKEND_DIR/dist" "$BACKEND_DIR/assets" "$PKG_DIR/"
+
+          cat > "$PKG_DIR/start.bat" <<'EOF'
+          @echo off
+          setlocal
+          cd /d "%~dp0"
+
+          where node >nul 2>nul
+          if errorlevel 1 (
+            echo [ERROR] Node.js not found. Please install Node.js 22+ from https://nodejs.org/
+            pause
+            exit /b 1
+          )
+
+          if not exist "node_modules" (
+            echo Installing dependencies ^(first run only^)...
+            call npm ci --omit=dev
+            if errorlevel 1 (
+              echo [ERROR] npm install failed.
+              pause
+              exit /b 1
+            )
+          )
+
+          if not defined LEGENDARY_PORT set LEGENDARY_PORT=8081
+          echo Starting Legion + Legendary on http://localhost:%LEGENDARY_PORT% ...
+          node dist/index.js
+          if errorlevel 1 pause
+          EOF
+          sed -i 's/^          //; s/$/\r/' "$PKG_DIR/start.bat"
+
+          cat > "$PKG_DIR/start.sh" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cd "$(dirname "$0")"
+
+          if ! command -v node >/dev/null 2>&1; then
+            echo "[ERROR] Node.js not found. Please install Node.js 22+ from https://nodejs.org/" >&2
+            exit 1
+          fi
+
+          if [ ! -d "node_modules" ]; then
+            echo "Installing dependencies (first run only)..."
+            npm ci --omit=dev
+          fi
+
+          export LEGENDARY_PORT="${LEGENDARY_PORT:-8081}"
+          echo "Starting Legion + Legendary on http://localhost:${LEGENDARY_PORT} ..."
+          exec node dist/index.js
+          EOF
+          sed -i 's/^          //' "$PKG_DIR/start.sh"
+          chmod +x "$PKG_DIR/start.sh"
+
+          cat > "$PKG_DIR/README.txt" <<EOF
+          Legion + Legendary v$VERSION
+          =========================
+
+          Yêu cầu / Requirements:
+          - Node.js 22+ (https://nodejs.org/)
+
+          Cách chạy / Quick start:
+          - Windows: nhấp đúp vào \`start.bat\` (double-click \`start.bat\`)
+          - macOS / Linux: chạy \`./start.sh\`
+          - Mở trình duyệt / Open browser: http://localhost:8081
+
+          Lần đầu chạy sẽ tự cài dependencies (\`npm ci --omit=dev\`).
+          Để đổi cổng, đặt biến môi trường \`LEGENDARY_PORT\` (mặc định 8081).
+          To allow LAN connections (multiple devices on the same Wi-Fi), set custom secrets
+          and \`LEGENDARY_HOST=0.0.0.0\` (or edit \`utils/config.json\`).
+          EOF
+          sed -i 's/^          //' "$PKG_DIR/README.txt"
+
+          cat > "$PKG_DIR/release-manifest.json" <<EOF
+          {
+            "version": "$VERSION",
+            "frontend": { "repository": "$GITHUB_REPOSITORY", "commit": "$GITHUB_SHA", "tag": "v$VERSION" },
+            "backend": {
+              "repository": "${{ github.repository_owner }}/Legendaries",
+              "commit": "$(git -C "$BACKEND_DIR" rev-parse HEAD)",
+              "tag": "v$VERSION"
+            },
+            "node": "22.22.3",
+            "persistentDataDirectory": "match_data"
+          }
+          EOF
+          sed -i 's/^          //' "$PKG_DIR/release-manifest.json"
+
+          (cd release && zip -rq "../legendary-v$VERSION.zip" "legendary-v$VERSION")
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" "legendary-v$VERSION.zip" \
+            --title "Legion + Legendary v$VERSION" \
+            --generate-notes
+
+      - name: Upload release archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: legendary-v${{ inputs.version }}
+          path: legendary-v${{ inputs.version }}.zip
+          if-no-files-found: error
+          retention-days: 90
