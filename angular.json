@@ -30,7 +30,7 @@
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
             "assets": ["src/legion.ico", "src/assets"],
-            "styles": ["src/styles.scss"]
+            "styles": ["src/tailwind.css", "src/styles.scss"]
           },
           "configurations": {
             "production": {
@@ -92,7 +92,7 @@
             "karmaConfig": "karma.conf.js",
             "inlineStyleLanguage": "scss",
             "assets": ["src/legion.ico", "src/assets"],
-            "styles": ["src/styles.scss"]
+            "styles": ["src/tailwind.css", "src/styles.scss"]
           }
         }
       }
