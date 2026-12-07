@@ -47,21 +47,21 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version: 22.22.3
+          node-version: 24
           cache: npm
           cache-dependency-path: |
             package-lock.json
             _release/Legendaries/package-lock.json
 
       - name: Install Legions dependencies
-        run: npm ci
+        run: npm i
 
       - name: Build Legions browser client
         run: npm run build
 
       - name: Install Legendaries dependencies
         working-directory: ${{ env.BACKEND_DIR }}
-        run: npm ci
+        run: npm i
 
       - name: Type-check and build Legendaries
         working-directory: ${{ env.BACKEND_DIR }}
@@ -92,7 +92,7 @@ jobs:
 
           if not exist "node_modules" (
             echo Installing dependencies ^(first run only^)...
-            call npm ci --omit=dev
+            call npm install --omit=dev
             if errorlevel 1 (
               echo [ERROR] npm install failed.
               pause
@@ -119,7 +119,7 @@ jobs:
 
           if [ ! -d "node_modules" ]; then
             echo "Installing dependencies (first run only)..."
-            npm ci --omit=dev
+            npm install --omit=dev
           fi
 
           export LEGENDARY_PORT="${LEGENDARY_PORT:-8081}"
@@ -141,7 +141,7 @@ jobs:
           - macOS / Linux: chạy \`./start.sh\`
           - Mở trình duyệt / Open browser: http://localhost:8081
 
-          Lần đầu chạy sẽ tự cài dependencies (\`npm ci --omit=dev\`).
+          Lần đầu chạy sẽ tự cài dependencies (\`npm install --omit=dev\`).
           Để đổi cổng, đặt biến môi trường \`LEGENDARY_PORT\` (mặc định 8081).
           To allow LAN connections (multiple devices on the same Wi-Fi), set custom secrets
           and \`LEGENDARY_HOST=0.0.0.0\` (or edit \`utils/config.json\`).
