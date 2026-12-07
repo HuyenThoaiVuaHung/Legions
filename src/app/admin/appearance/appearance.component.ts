@@ -68,7 +68,7 @@ const ROOM_BRAND_CROP_PRESETS: Record<BrandSlot, ImageCropPreset> = {
 /** One editable numeric rule field, grouped into an operator-style tile. */
 type NumericRuleKey = Exclude<
   keyof GameRules,
-  'playerCount' | 'obstacleValueByRevealedCount' | 'ttPointsByPlacement' | 'ttQuestionSeconds' | 'clockStartDelayMs' | 'kdTimeUpMode'
+  'playerCount' | 'obstacleValueByRevealedCount' | 'ttPointsByPlacement' | 'ttQuestionSeconds' | 'clockStartDelayMs' | 'kdTimeUpMode' | 'kdBuzzArmMode'
 >;
 
 type EditableGameRules = Omit<GameRules, 'playerCount'>;
@@ -310,6 +310,10 @@ export class AppearanceComponent {
 
   setAutoWrong(on: boolean): void {
     this.draft.update((draft) => ({ ...draft, kdTimeUpMode: on ? 'autoWrong' : 'manual' }));
+  }
+
+  setManualBuzzOpen(manual: boolean): void {
+    this.draft.update((draft) => ({ ...draft, kdBuzzArmMode: manual ? 'manual' : 'auto' }));
   }
 
   setObstacleValue(revealedCount: number, value: number | string): void {

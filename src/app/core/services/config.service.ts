@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { PublicUi } from '../contracts/api';
-import { KdTimeUpMode } from '../contracts/game';
+import { KdBuzzArmMode, KdTimeUpMode } from '../contracts/game';
 import { NetworkService } from './network.service';
 
 /**
@@ -24,6 +24,8 @@ export interface GameRules {
   kdDecisionMs: number;
   /** Multiplayer KD: pause between the question and the buzzer opening (ms). */
   kdBuzzArmDelayMs: number;
+  /** Multiplayer KD: whether the buzzer opens automatically after kdBuzzArmDelayMs or manually. */
+  kdBuzzArmMode: KdBuzzArmMode;
   /** Multiplayer KD: how long the buzzer stays open (ms). */
   kdBuzzWindowMs: number;
   /** Multiplayer KD: what happens when the answer/buzz window runs out. */
@@ -55,7 +57,8 @@ const DEFAULT_RULES: Readonly<GameRules> = {
   kdCorrectPoints: 10,
   kdWrongPenalty: 5,
   kdDecisionMs: 3000,
-  kdBuzzArmDelayMs: 300,
+  kdBuzzArmDelayMs: 3000,
+  kdBuzzArmMode: 'auto',
   kdBuzzWindowMs: 3000,
   kdTimeUpMode: 'manual',
   vcnvRowPoints: 10,

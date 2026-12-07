@@ -143,7 +143,6 @@ export async function parseExcelToEditorData(file: File): Promise<IEditorData> {
           [O24ControlType.SINGLEPLAYER]: singleplayer,
           [O24ControlType.MULTIPLAYER]: multiplayer,
         },
-        o23Questions: [[], [], []],
       },
       vcnv: {
         cnv,

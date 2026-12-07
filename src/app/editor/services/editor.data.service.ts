@@ -340,11 +340,12 @@ export class EditorDataService {
       miscImageSrcNames: data.uiConfig?.miscImageSrcNames ?? {},
     };
     data.matchData.players ??= [];
-    data.matchData.matchVersion = data.matchData.matchVersion === 23 ? 23 : 24;
+    const v = data.matchData.matchVersion;
+    data.matchData.matchVersion = v === 23 || v === 24 || v === 25 || v === 26 ? v : 24;
     data.matchData.matchPos ??= MatchPosition.IDLE;
     const bank = (data.questionBank ??= {} as IQuestionBank);
     const kd: any = (bank.kd ??= {});
-    if (data.matchData.matchVersion === 24) {
+    if (data.matchData.matchVersion !== 23) {
       const o24: any = (kd.o24Questions ??= {});
       for (const key of Object.keys(o24)) {
         if (key !== key.toLowerCase()) {

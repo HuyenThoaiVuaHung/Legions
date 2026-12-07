@@ -133,7 +133,16 @@
         }
       }
 
-      <h3 class="mat-title-medium mt-4 mb-1">Chế độ hết giờ (Khởi động đối kháng)</h3>
+      <h3 class="mat-title-medium mt-4 mb-1">Khởi động đối kháng</h3>
+      <menu-item
+        title="Mở chuông thủ công"
+        description="Bật để tự bấm mở chuông sau khi đọc xong; tắt để tự động đếm ngược theo độ trễ mở chuông."
+      >
+        <mat-slide-toggle
+          [checked]="draft().kdBuzzArmMode === 'manual'"
+          (change)="setManualBuzzOpen($event.checked)"
+        ></mat-slide-toggle>
+      </menu-item>
       <menu-item
         title="Tự động chấm sai"
         description="Hết thời gian trả lời thì tự trừ điểm; tắt thì chờ điều hành viên chấm."

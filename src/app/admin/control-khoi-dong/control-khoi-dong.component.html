@@ -63,6 +63,10 @@
           <span class="inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold bg-secondary-container text-on-secondary-container tabular-nums">
             {{ phaseLabel() }}
           </span>
+          <button mat-flat-button [disabled]="!canOpenBuzz()" (click)="openBuzzNow()">
+            <mat-icon>notifications_active</mat-icon>
+            Mở chuông ngay
+          </button>
           <button mat-flat-button [disabled]="!canGrade()" (click)="markCorrect()">
             <mat-icon>check_circle</mat-icon>
             Đúng{{ flowTurnName() ? ': ' + flowTurnName() : '' }}
@@ -79,6 +83,14 @@
             <mat-icon>undo</mat-icon>
             Hoàn tác
           </button>
+          <mat-slide-toggle
+            [checked]="manualBuzzOpen()"
+            (change)="setManualBuzzOpen($event.checked)"
+            [matTooltip]="manualBuzzOpen() ? 'Đang bật: bấm Mở chuông ngay để mở chuông.' : 'Đang tắt: tự động mở chuông sau ' + armDelayLabel() + '.'"
+          >
+            <mat-icon class="align-middle">touch_app</mat-icon>
+            Mở chuông thủ công
+          </mat-slide-toggle>
           <mat-slide-toggle [checked]="autoWrong()" (change)="setAutoWrong($event.checked)">
             <mat-icon class="align-middle">gavel</mat-icon>
             Tự động chấm sai

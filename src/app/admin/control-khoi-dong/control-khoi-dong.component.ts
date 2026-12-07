@@ -117,6 +117,14 @@ export class ControlKhoiDongComponent {
   protected readonly canGrade = computed(() => this.isMultiplayer() && this.markPhase() && this.flowTurnIndex() >= 0);
   protected readonly canNoAnswer = computed(() => this.isMultiplayer() && this.markPhase());
   protected readonly canUndo = computed(() => this.isMultiplayer() && !!this.flow()?.lastMark);
+  protected readonly canOpenBuzz = computed(() => this.isMultiplayer() && this.flow()?.phase === 'reading');
+  protected readonly manualBuzzOpen = computed(
+    () => (this.flow()?.buzzArmMode ?? this.config.rules().kdBuzzArmMode) === 'manual',
+  );
+  protected readonly armDelayLabel = computed(() => {
+    const ms = this.config.rules().kdBuzzArmDelayMs;
+    return ms % 1000 === 0 ? `${ms / 1000}s` : `${(ms / 1000).toFixed(1)}s`;
+  });
   protected readonly autoWrong = computed(
     () => (this.flow()?.timeUpMode ?? this.config.rules().kdTimeUpMode) === 'autoWrong',
   );
@@ -125,8 +133,11 @@ export class ControlKhoiDongComponent {
     const clock = this.clock.kdDecision;
     const tenths = (clock.tenths() / 10).toFixed(1);
     switch (flow?.phase) {
-      case 'reading':
-        return 'Đang đọc';
+      case 'reading': {
+        const armTenths = this.kdFlow.armRemainingTenths();
+        if (armTenths > 0) return `Đang đọc ${(armTenths / 10).toFixed(1)}s`;
+        return this.manualBuzzOpen() ? 'Chờ mở chuông' : 'Đang đọc';
+      }
       case 'buzzWindow':
         return `Mở chuông ${tenths}s`;
       case 'answering':
@@ -225,6 +236,18 @@ export class ControlKhoiDongComponent {
 
   undoMark(): void {
     this.network.emit('undo-mark-kd');
+  }
+
+  openBuzzNow(): void {
+    if (this.canOpenBuzz()) this.network.emit('open-buzz-kd');
+  }
+
+  async setManualBuzzOpen(manual: boolean): Promise<void> {
+    try {
+      await this.config.updateRules({ kdBuzzArmMode: manual ? 'manual' : 'auto' });
+    } catch {
+      this.snackBar.open('Không thể đổi chế độ mở chuông.', 'Đóng', { duration: 4000 });
+    }
   }
 
   async setAutoWrong(on: boolean): Promise<void> {
