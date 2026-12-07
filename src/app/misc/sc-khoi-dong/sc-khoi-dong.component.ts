@@ -1,6 +1,6 @@
-import { NgClass } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { KdQuestion } from '../../core/contracts/game';
+import { KdGamemode, KdQuestion, KdRound } from '../../core/contracts/game';
+import { ApiService } from '../../core/services/api.service';
 import { ClockService } from '../../core/services/clock.service';
 import { ConnectionStatus, NetworkService } from '../../core/services/network.service';
 import { MediaService } from '../../core/services/media.service';
@@ -16,9 +16,9 @@ import { KdFlowService } from '../../core/services/kd-flow.service';
   templateUrl: './sc-khoi-dong.component.html',
   styleUrl: './sc-khoi-dong.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgClass],
 })
 export class ScKhoiDongComponent {
+  private readonly api = inject(ApiService);
   private readonly session = inject(SessionService);
   private readonly network = inject(NetworkService);
   private readonly clock = inject(ClockService);
@@ -28,10 +28,15 @@ export class ScKhoiDongComponent {
 
   readonly players = computed(() => this.session.match()?.players ?? []);
 
+  readonly gamemode = signal<KdGamemode>('M');
+  readonly activePlayerIndex = signal(0);
   readonly currentQuestion = signal<KdQuestion | null>(null);
   readonly questionNumber = signal(0);
   readonly maxQuestionCount = signal(0);
   readonly turnPlayerIndex = signal<number | null>(null);
+  readonly highlightedPlayerIndex = computed(() =>
+    this.gamemode() === 'M' ? this.turnPlayerIndex() : this.activePlayerIndex(),
+  );
   readonly clockSeconds = this.clock.main.seconds;
   /** Tenths of a second left on the "get the turn" / "answer" buzzer windows. */
   readonly turnTimerTenths = this.clock.kdTurnTenths;
@@ -40,11 +45,30 @@ export class ScKhoiDongComponent {
   constructor() {
     // Overlay pages are opened directly (OBS browser source) rather than
     // through the login flow, so connect ourselves when nothing already has.
-    if (this.network.status() === ConnectionStatus.Disconnected) {
-      void this.session.connect(this.network.serverUrl());
-    }
+    const ready =
+      this.network.status() === ConnectionStatus.Disconnected
+        ? this.session.connect(this.network.serverUrl())
+        : Promise.resolve();
+    void ready
+      .then(() => this.api.getRound('kd'))
+      .then((round) => {
+        if (!round) return;
+        this.gamemode.set(round.gamemode);
+        this.activePlayerIndex.set(round.activePlayerIndex);
+      })
+      .catch(() => {});
 
     const unsubs = [
+      this.network.on<[Partial<KdRound> | null]>('update-kd-data', (data) => {
+        if (!data) return;
+        if (data.gamemode) this.gamemode.set(data.gamemode);
+        if (typeof data.activePlayerIndex === 'number') this.activePlayerIndex.set(data.activePlayerIndex);
+      }),
+      this.network.on<[KdGamemode]>('update-kd-gamemode', (mode) => {
+        this.gamemode.set(mode);
+        this.questionNumber.set(0);
+        this.maxQuestionCount.set(0);
+      }),
       this.network.on<[KdQuestion | null]>('update-kd-question', (question) =>
         this.currentQuestion.set(question ?? null),
       ),

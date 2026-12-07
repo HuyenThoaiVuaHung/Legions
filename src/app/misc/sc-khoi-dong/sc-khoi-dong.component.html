@@ -5,7 +5,7 @@
     <div class="h-12 w-full flex">
       @for (player of players(); track player.id; let i = $index) {
         <div
-          [ngClass]="{ 'name-highlight': turnPlayerIndex() === i }"
+          [class.name-highlight]="highlightedPlayerIndex() === i"
           class="border-2 w-full box-border h-full bg-surface font-semibold flex justify-between gap-2 items-center p-5"
         >
           <span>{{ player.name.toUpperCase() }}</span>
