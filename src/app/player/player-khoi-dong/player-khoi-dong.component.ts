@@ -115,7 +115,10 @@ export class PlayerKhoiDongComponent {
       const kd = snapshot.kd;
       this.serverMaxQuestionNo.set(kd.maxQuestionCount);
       if (kd.currentQuestionNo > 0 || kd.question) {
-        this.questionNo.set(kd.currentQuestionNo > 0 ? kd.currentQuestionNo : (kd.question ? 1 : 0));
+        const raw = kd.currentQuestionNo > 0 ? kd.currentQuestionNo : 1;
+        this.questionNo.set(kd.maxQuestionCount > 0 ? Math.min(raw, kd.maxQuestionCount) : raw);
+      } else {
+        this.questionNo.set(0);
       }
       this.turnIndex.set(kd.turnPlayerIndex);
       this.legacyButtonDisabled.set(!kd.buzzerOpen);
@@ -139,11 +142,19 @@ export class PlayerKhoiDongComponent {
       this.network.on<[]>('disable-answer-button-kd', () => this.legacyButtonDisabled.set(true)),
       this.network.on<[]>('stop-kd-sound', () => this.sfx.stopLoop()),
       this.network.on<[Partial<KdRound>]>('update-kd-data', (data) => {
-        if (data) this.round.set(data as KdRound);
+        if (!data) return;
+        const prev = this.round();
+        const next = data as KdRound;
+        if (prev && (prev.gamemode !== next.gamemode || prev.activePlayerIndex !== next.activePlayerIndex)) {
+          this.questionNo.set(0);
+          this.turnKey = null;
+        }
+        this.round.set(next);
       }),
       this.network.on<[number, number]>('update-number-question-kd', (maxCount, currentNo) => {
         this.serverMaxQuestionNo.set(maxCount);
-        if (currentNo > 0) this.questionNo.set(currentNo);
+        const clamped = maxCount > 0 ? Math.min(Math.max(0, currentNo), maxCount) : Math.max(0, currentNo);
+        this.questionNo.set(clamped);
       }),
       this.network.on<[number]>('update-questions-number-kd', (questionCount) => {
         this.serverMaxQuestionNo.set(questionCount);
@@ -201,7 +212,9 @@ export class PlayerKhoiDongComponent {
 
     const round = this.round();
     const key = round ? `${round.gamemode}:${round.activePlayerIndex}` : null;
-    this.questionNo.set(key === this.turnKey ? this.questionNo() + 1 : 1);
+    const max = this.maxQuestionNo();
+    const nextNo = key === this.turnKey ? this.questionNo() + 1 : 1;
+    this.questionNo.set(max > 0 ? Math.min(nextNo, max) : nextNo);
     this.turnKey = key;
 
     // Round-level state (gamemode / active podium player) only changes
