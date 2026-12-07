@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
+import { MatChip } from '@angular/material/chips';
 import { MatRippleModule } from '@angular/material/core';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -43,6 +44,7 @@ const HIDE_GALLERY_KEY = 'legion.offline.hideGallery';
     FormsModule,
     RouterLink,
     MatButtonModule,
+    MatChip,
     MatButtonToggleModule,
     MatCardModule,
     MatRippleModule,

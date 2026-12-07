@@ -60,9 +60,9 @@
         description="Chấm đúng sai cho thí sinh, đối với phần thi cá nhân sẽ tính điểm thí sinh đang thi."
       >
         @if (isMultiplayer()) {
-          <span class="inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold bg-secondary-container text-on-secondary-container tabular-nums">
-            {{ phaseLabel() }}
-          </span>
+          <mat-chip-set aria-label="Trạng thái vòng đấu">
+            <mat-chip highlighted class="tabular-nums">{{ phaseLabel() }}</mat-chip>
+          </mat-chip-set>
           <button mat-flat-button [disabled]="!canOpenBuzz()" (click)="openBuzzNow()">
             <mat-icon>notifications_active</mat-icon>
             Mở chuông ngay

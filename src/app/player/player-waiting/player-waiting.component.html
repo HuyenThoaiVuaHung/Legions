@@ -15,10 +15,11 @@
 
     <p class="text-xl font-semibold opacity-90 m-0">Xin chào, {{ greeting() }}!</p>
 
-    <div class="waiting-pill inline-flex items-center gap-3 px-5 py-2.5 rounded-full">
-      <span class="waiting-dot"></span>
-      <span class="text-base font-medium">Trận đấu chưa bắt đầu. Đang chờ ban tổ chức...</span>
-    </div>
+    <div class="w-16 h-px bg-outline-variant" aria-hidden="true"></div>
+
+    <p class="text-base text-on-surface/75 m-0">
+      Trận đấu chưa bắt đầu — Đang chờ ban tổ chức
+    </p>
 
     @if (session.roomCode(); as code) {
       <span class="text-sm opacity-60 tracking-wider uppercase">Phòng {{ code }}</span>

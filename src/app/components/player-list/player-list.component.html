@@ -15,7 +15,7 @@
       <span class="flex items-center gap-1.5 min-w-0">
         <span class="truncate text-base font-medium leading-tight">{{ player.name }}</span>
         @if (selfIndex() === $index) {
-          <span class="self-badge shrink-0">Bạn</span>
+          <mat-chip class="self-chip shrink-0">Bạn</mat-chip>
         }
       </span>
       <span class="shrink-0 text-xl font-bold tabular-nums leading-none">{{ player.score }}</span>

@@ -6,12 +6,12 @@
   >
     <div class="flex-1 min-h-0 flex flex-col overflow-y-auto">
       @if (isAudioQuestion()) {
-        <div class="mb-4">
-          <span class="kd-audio-badge">
-            <mat-icon aria-hidden="true">volume_up</mat-icon>
-            <span>Câu hỏi âm thanh</span>
-          </span>
-        </div>
+        <mat-chip-set class="mb-4" aria-label="Loại câu hỏi">
+          <mat-chip>
+            <mat-icon matChipAvatar aria-hidden="true">volume_up</mat-icon>
+            Câu hỏi âm thanh
+          </mat-chip>
+        </mat-chip-set>
       }
 
       @if (question(); as q) {

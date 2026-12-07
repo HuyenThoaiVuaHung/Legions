@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { MatFabButton } from '@angular/material/button';
+import { MatChip, MatChipAvatar, MatChipSet } from '@angular/material/chips';
 import { MatIcon } from '@angular/material/icon';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { ApiService } from '../../core/services/api.service';
@@ -26,7 +27,7 @@ import { PlayerListComponent } from '../../components/player-list/player-list.co
   templateUrl: './player-khoi-dong.component.html',
   styleUrl: './player-khoi-dong.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, MatProgressBar, MatIcon, PlayerListComponent, MatFabButton],
+  imports: [NgTemplateOutlet, MatProgressBar, MatIcon, MatChip, MatChipAvatar, MatChipSet, PlayerListComponent, MatFabButton],
   host: {
     '(window:keydown)': 'onKeyDown($event)',
   },

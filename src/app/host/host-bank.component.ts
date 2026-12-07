@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
+import { MatChip } from '@angular/material/chips';
 import { MatRippleModule } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatDividerModule } from '@angular/material/divider';
@@ -39,6 +40,7 @@ const HIDE_GALLERY_KEY = 'legion.bank.hideGallery';
     MatIconButton,
     MatButtonToggleModule,
     MatCardModule,
+    MatChip,
     MatRippleModule,
     MatDividerModule,
     MatFormFieldModule,

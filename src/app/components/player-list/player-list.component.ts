@@ -1,4 +1,5 @@
 import { Component, input, ChangeDetectionStrategy } from '@angular/core';
+import { MatChip } from '@angular/material/chips';
 import { Player } from '../../core/contracts/game';
 
 @Component({
@@ -6,7 +7,7 @@ import { Player } from '../../core/contracts/game';
   templateUrl: './player-list.component.html',
   styleUrl: './player-list.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [],
+  imports: [MatChip],
 })
 export class PlayerListComponent {
   /** 0-based index of the player currently taking their turn, -1 for none. */

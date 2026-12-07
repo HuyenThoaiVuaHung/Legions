@@ -143,15 +143,12 @@
     background: var(--mat-sys-surface-container-highest);
   }
 
-  .doc-size-badge {
+  .doc-size-chip {
     position: absolute;
     top: 0.5rem;
     right: 0.5rem;
-    padding: 0.15rem 0.45rem;
-    border-radius: 999px;
-    background: var(--mat-sys-surface-container-high);
-    color: var(--mat-sys-on-surface-variant);
-    font: var(--mat-sys-label-small);
+    --mat-chip-container-height: 24px;
+    --mat-chip-label-text-size: 0.75rem;
   }
 
   .doc-card-footer {

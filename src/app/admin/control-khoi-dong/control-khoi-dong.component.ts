@@ -11,6 +11,7 @@ import {
   MatCardTitle,
 } from '@angular/material/card';
 import { MatCheckbox } from '@angular/material/checkbox';
+import { MatChip, MatChipSet } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
@@ -56,6 +57,8 @@ const REJECT_MESSAGES: Record<KdMarkRejectReason, string> = {
     MatCardSubtitle,
     MatCardTitle,
     MatCheckbox,
+    MatChip,
+    MatChipSet,
     MatSlideToggle,
     MatFormField,
     MatLabel,
