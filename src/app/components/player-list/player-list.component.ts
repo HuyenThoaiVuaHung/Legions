@@ -5,7 +5,7 @@ import { Player } from '../../core/contracts/game';
   selector: 'player-list',
   templateUrl: './player-list.component.html',
   styleUrl: './player-list.component.scss',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [],
 })
 export class PlayerListComponent {

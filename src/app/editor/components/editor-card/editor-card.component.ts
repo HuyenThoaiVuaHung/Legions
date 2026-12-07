@@ -1,75 +1,68 @@
-import { ChangeDetectorRef, Component, Input, OnInit, ChangeDetectionStrategy, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } from '@angular/core';
 import { EditorDataService } from '../../services/editor.data.service';
-import { IMatchData, IEditorData } from '../../editor.interfaces';
+import { IEditorData } from '../../editor.interfaces';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { PlayerTableComponent } from '../player-table/player-table.component';
-import { animate, style, transition, trigger } from '@angular/animations';
 import { MatIconModule } from '@angular/material/icon';
 import { MatRippleModule } from '@angular/material/core';
-
 import { Router } from '@angular/router';
 import { FileHandlerService } from '../../services/file.handler.service';
 
 @Component({
   selector: 'editor-card',
-  standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     MatCardModule,
     MatButtonModule,
     PlayerTableComponent,
     MatIconModule,
-    MatRippleModule
-  ],
-  animations: [
-    trigger('fade', [
-      transition(':enter', [
-        style({ opacity: 0 }),
-        animate('300ms ease-in', style({ opacity: 1 }))
-      ]),
-      transition(':leave', [
-        style({ opacity: 1 }),
-        animate('300ms ease-out', style({ opacity: 0 }))
-      ])
-    ])
+    MatRippleModule,
   ],
   templateUrl: './editor-card.component.html',
-  styleUrl: './editor-card.component.scss'
+  styleUrl: './editor-card.component.scss',
 })
 export class EditorCardComponent implements OnInit {
-  protected get hosted(): boolean { return this.router.url.startsWith('/host/drafts'); }
-  @Input({ required: true }) uid = '';
-  @Input() editorData: IEditorData | undefined = undefined;
-  constructor(
-    private editorDataService: EditorDataService,
-    private router: Router,
-    private fileHandlerService: FileHandlerService
-  ) {
+  private readonly editorDataService = inject(EditorDataService);
+  private readonly router = inject(Router);
+  private readonly fileHandlerService = inject(FileHandlerService);
 
+  readonly uid = input.required<string>();
+  protected readonly editorData = signal<IEditorData | undefined>(undefined);
+  protected get hosted(): boolean {
+    return this.router.url.startsWith('/host/drafts');
   }
-  private readonly cdr = inject(ChangeDetectorRef);
+
   async ngOnInit(): Promise<void> {
+    const uid = this.uid();
     try {
-      this.editorData = await this.editorDataService.loadLocalEditorData(this.uid);
+      this.editorData.set(await this.editorDataService.loadLocalEditorData(uid));
     } catch {
       // A uid listed in localStorage whose OPFS data is gone or unreadable.
-      this.editorDataService.forgetEditorDataUid(this.uid);
+      this.editorDataService.forgetEditorDataUid(uid);
     }
-    this.cdr.markForCheck();
   }
-  load() {
-    if (this.editorData) this.editorDataService.setEditorData(this.editorData);
-    if (this.editorDataService.editorData) this.router.navigate([this.router.url.startsWith('/host/drafts') ? '/host/drafts/general' : '/editor/general']);
+
+  load(): void {
+    const data = this.editorData();
+    if (data) this.editorDataService.setEditorData(data);
+    if (this.editorDataService.editorData) {
+      void this.router.navigate([
+        this.router.url.startsWith('/host/drafts') ? '/host/drafts/general' : '/editor/general',
+      ]);
+    }
   }
-  async delete() {
-    await this.editorDataService.deleteLocalEditorData(this.uid);
-    if (this.editorDataService.editorData?.uid === this.uid) {
+
+  async delete(): Promise<void> {
+    const uid = this.uid();
+    await this.editorDataService.deleteLocalEditorData(uid);
+    if (this.editorDataService.editorData?.uid === uid) {
       this.editorDataService.unloadEditorData();
     }
     this.editorDataService.loadAvailableEditorDataUids();
   }
-  download() {
-    this.fileHandlerService.downloadEditorData(this.uid);
+
+  download(): void {
+    this.fileHandlerService.downloadEditorData(this.uid());
   }
 }

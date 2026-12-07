@@ -1,6 +1,6 @@
-@if (hosted && questions.length === 0) {
+@if (hosted && questions().length === 0) {
   <app-empty-state icon="quiz" title="Phần này chưa có câu hỏi">
-    @if (allowCreate && hosted.set()?.item?.access !== 'viewer') {
+    @if (allowCreate() && hosted.set()?.item?.access !== 'viewer') {
       <button mat-flat-button class="mt-2" [disabled]="!hosted.canEdit()" (click)="add()">
         <mat-icon>add</mat-icon>Thêm câu hỏi
       </button>
@@ -25,20 +25,19 @@
 </div>
 <div
   cdkDropList
-  [cdkDropListDisabled]="!!hosted && (!hosted.canEdit() || !!hosted.active() || !allowCreate)"
+  [cdkDropListDisabled]="!!hosted && (!hosted.canEdit() || !!hosted.active() || !allowCreate())"
   class="w-full table-list min-h-12"
   (cdkDropListDropped)="drop($event)"
 >
-  @for (question of questions; track hosted && !allowCreate ? $index : question.bankId ?? $index) {
+  @for (question of questions(); track hosted && !allowCreate() ? $index : question.bankId ?? $index) {
   <div
     class="w-full flex-1 group table-item item-shadow mb-1.5 py-2 px-4 rounded-xl box-border min-h-12 h-max items-center justify-center flex flex-row"
     cdkDrag
   >
     <div
-      [ngClass]="{
-        'justify-between items-center': mediaPlacement === 'inline',
-        'flex-col': mediaPlacement === 'under'
-      }"
+      [class.justify-between]="mediaPlacement() === 'inline'"
+      [class.items-center]="mediaPlacement() === 'inline'"
+      [class.flex-col]="mediaPlacement() === 'under'"
       class="w-4/12 flex pr-10 box-border h-full"
     >
       <editable
@@ -140,7 +139,7 @@
             subscriptSizing="dynamic"
             class="w-24 max-w-full"
           >
-            @if (context === 'vd') {
+            @if (context() === 'vd') {
               <mat-select editableFocusable [value]="question.value" [aria-label]="'Điểm câu ' + ($index + 1)"
                 (selectionChange)="question.value = $event.value; valueField.saveEdit()"
                 (closed)="valueField.editMode() && valueField.cancelEdit()">
@@ -172,11 +171,13 @@
       [class.group-hover:opacity-100]="!hosted"
     >
       @if (hosted?.held(question.bankId ?? ''); as holder) { <span class="text-xs">{{ holder }} đang chỉnh sửa</span> }
-      <button *ngIf="allowDelete" mat-icon-button matTooltip="Xoá câu hỏi"
+      @if (allowDelete()) {
+      <button mat-icon-button matTooltip="Xoá câu hỏi"
         [disabled]="!!hosted && (!hosted.canEdit() || hosted.active() === question.bankId || !!hosted.held(question.bankId ?? ''))"
         (click)="hosted?.remove(question)">
         <mat-icon>delete</mat-icon>
       </button>
+      }
       <input #attachment type="file" accept="image/*,audio/*,video/*" class="file-input" (change)="attach(question, $index, $event)" />
       <button mat-icon-button matTooltip="Đính kèm tệp" [disabled]="!!hosted && (!hosted.canEdit() || !!hosted.held(question.bankId ?? ''))" (click)="attachment.click()">
         <mat-icon>attach_file</mat-icon>
@@ -190,7 +191,7 @@
       >
     </div>
   </div>
-  } @if(allowCreate){
+  } @if (allowCreate()) {
   <div
     class="w-full flex-1 table-item mb-1.5 py-1.5 px-4 rounded-xl box-border min-h-11 h-max items-center justify-center flex flex-row"
   >

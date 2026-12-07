@@ -15,7 +15,6 @@ import { DialogService } from '../services/dialog.service';
 
 @Component({
   selector: 'app-tt',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.Eager,
   imports: [
     EmptyStateComponent,

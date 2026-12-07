@@ -1,7 +1,7 @@
 import { Location } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } from '@angular/core';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { EditorDataService } from './services/editor.data.service';
-import { Component, Input, OnInit, ChangeDetectionStrategy } from '@angular/core';
-import { ActivatedRoute, ActivatedRouteSnapshot, Router, RouterLinkActive, RouterModule } from '@angular/router';
 import { IEditorData } from './editor.interfaces';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -18,12 +18,10 @@ import { FileHandlerService } from './services/file.handler.service';
 import { Crumb, NavbarComponent } from '../components/navbar/navbar.component';
 import { Role } from '../core/contracts/api';
 import { SessionService } from '../core/services/session.service';
-import { inject, signal } from '@angular/core';
 import { LocalBankPublisher } from '../host/local-bank-publisher.service';
 
 @Component({
   selector: 'app-editor',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.Eager,
   imports: [
     RouterModule,
@@ -98,14 +96,12 @@ export class EditorComponent implements OnInit {
       tab?.close();
     }
   }
-  @Input() editorData?: IEditorData;
-  constructor(
-    public editorDataService: EditorDataService,
-    public router: Router,
-    public fileHandler: FileHandlerService,
-    public route: ActivatedRoute,
-    private session: SessionService
-  ) { }
+  readonly editorData = input<IEditorData | undefined>(undefined);
+  readonly editorDataService = inject(EditorDataService);
+  readonly router = inject(Router);
+  readonly fileHandler = inject(FileHandlerService);
+  readonly route = inject(ActivatedRoute);
+  private readonly session = inject(SessionService);
   readonly menus: Array<{ name: string, icon: string, nav: string }> = [
     { name: 'Cài đặt chung', icon: 'settings', nav: 'general' },
     { name: 'Khởi động', icon: 'grass', nav: 'kd' },
@@ -116,8 +112,9 @@ export class EditorComponent implements OnInit {
   ]
   async ngOnInit(): Promise<void> {
     const uid: string | null = this.route.snapshot.queryParamMap.get('uid');
-    if (this.editorData) {
-      this.editorDataService.editorData = this.editorData;
+    const inputData = this.editorData();
+    if (inputData) {
+      this.editorDataService.editorData = inputData;
     } else if (uid) {
       if (this.editorDataService.availableEditorDataUids.includes(uid))
         this.editorDataService.editorData = await this.editorDataService.loadLocalEditorData(uid);

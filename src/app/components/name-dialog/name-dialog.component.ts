@@ -9,7 +9,7 @@ export interface NameDialogData { title: string; label: string; value?: string }
 
 @Component({
   selector: 'app-name-dialog',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, MatButton, MatDialogModule, MatFormFieldModule, MatInputModule],
   template: `
     <h2 mat-dialog-title>{{ data.title }}</h2>

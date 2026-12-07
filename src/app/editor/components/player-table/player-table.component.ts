@@ -1,28 +1,26 @@
-import { IPlayer } from '../../editor.interfaces';
-import { Component, EventEmitter, Input, Output, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import {
-  CdkDragDrop,
-  CdkDropList,
   CdkDrag,
-  moveItemInArray,
+  CdkDragDrop,
   CdkDragHandle,
+  CdkDropList,
+  moveItemInArray,
 } from '@angular/cdk/drag-drop';
 import {
   EditableComponent,
   EditModeDirective,
   ViewModeDirective,
 } from '@ngneat/edit-in-place';
-import { MatIconModule } from '@angular/material/icon';
-import { CommonModule } from '@angular/common';
-import { MatInputModule } from '@angular/material/input';
 import { FormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatDividerModule } from '@angular/material/divider';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { IPlayer } from '../../editor.interfaces';
 import { EditorDataService } from '../../services/editor.data.service';
+
 @Component({
   selector: 'player-table',
-  standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     CdkDropList,
     CdkDrag,
@@ -30,7 +28,6 @@ import { EditorDataService } from '../../services/editor.data.service';
     EditModeDirective,
     ViewModeDirective,
     MatIconModule,
-    CommonModule,
     CdkDragHandle,
     MatInputModule,
     FormsModule,
@@ -40,18 +37,19 @@ import { EditorDataService } from '../../services/editor.data.service';
   styleUrl: './player-table.component.scss',
 })
 export class PlayerTableComponent {
-  @Input({ required: true }) players!: IPlayer[];
-  @Input() editable = true;
-  @Output() playersChangeEvent = new EventEmitter<IPlayer[]>();
-  save(){
+  private readonly editorDataService = inject(EditorDataService);
+
+  readonly players = input.required<IPlayer[]>();
+  readonly editable = input(true);
+  readonly playersChangeEvent = output<IPlayer[]>();
+
+  save(): void {
     this.editorDataService.saveCurrentEditorData();
   }
 
-  constructor(
-    private editorDataService: EditorDataService,
-  ) { }
-  drop(event: CdkDragDrop<IPlayer[]>) {
-    moveItemInArray(this.players, event.previousIndex, event.currentIndex);
-    this.playersChangeEvent.emit(this.players);
+  drop(event: CdkDragDrop<IPlayer[]>): void {
+    const list = this.players();
+    moveItemInArray(list, event.previousIndex, event.currentIndex);
+    this.playersChangeEvent.emit(list);
   }
 }

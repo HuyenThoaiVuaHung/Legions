@@ -1,25 +1,21 @@
-import { Component, NgZone, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { EditorDataService } from '../services/editor.data.service';
 import { MatSelectModule } from '@angular/material/select';
 import { ReactiveFormsModule } from '@angular/forms';
-import { CommonModule } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { QuestionTableComponent } from '../components/question-table/question-table.component';
-import { IQuestion, O24ControlType, QuestionType } from '../editor.interfaces';
+import { O24ControlType } from '../editor.interfaces';
 
 @Component({
   selector: 'app-kd',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.Eager,
   imports: [
     MatSelectModule,
     ReactiveFormsModule,
-    CommonModule,
     MatButtonModule,
     MatIconModule,
     QuestionTableComponent,
-    MatIconModule
   ],
   templateUrl: './kd.component.html',
   styleUrl: './kd.component.scss',
@@ -37,7 +33,7 @@ export class EditorKdComponent {
   // Possible values are SINGLEPLAYER and MULTIPLAYER.
   public readonly controlType = O24ControlType;
 
-  constructor(public editorDataService: EditorDataService) {}
+  readonly editorDataService = inject(EditorDataService);
   public save(){
     this.editorDataService.saveCurrentEditorData();
   }

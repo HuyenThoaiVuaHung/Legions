@@ -11,7 +11,7 @@ import { joinError } from '../host/join-error';
 
 @Component({
   selector: 'app-room-join-dialog',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatFormField, MatLabel, MatIcon, MatInput, MatError],
   template: `
     <h2 mat-dialog-title>{{ room.name }}</h2>

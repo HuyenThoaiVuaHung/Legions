@@ -2,6 +2,7 @@
 @use "./app/themes/table-theme";
 @use "./app/editor/components/themes/table-theme" as editor-table;
 @use "./app/themes/player-ui-theme";
+@use "./app/themes/docs-browser";
 
 $v2-typography: (
   brand-family: "Lexend",

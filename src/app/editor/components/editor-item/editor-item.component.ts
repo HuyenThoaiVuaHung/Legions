@@ -1,17 +1,12 @@
-import { CommonModule } from '@angular/common';
-import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 @Component({
   selector: 'editor-item',
-  standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [
-    CommonModule
-  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './editor-item.component.html',
-  styleUrl: './editor-item.component.scss'
+  styleUrl: './editor-item.component.scss',
 })
 export class EditorItemComponent {
-  @Input() title: string = 'Placeholder';
-  @Input() description: string = 'Lorem ipsum dolor si amet';
+  readonly title = input<string>('Placeholder');
+  readonly description = input<string>('Lorem ipsum dolor si amet');
 }

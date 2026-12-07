@@ -9,7 +9,7 @@ import { BankItem } from '../core/contracts/api';
 
 @Component({
   selector: 'app-create-room-dialog',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, MatButton, MatDialogModule, MatFormField, MatIcon, MatLabel, MatSelectModule],
   template: `
     <h2 mat-dialog-title>Tạo phòng mới</h2>

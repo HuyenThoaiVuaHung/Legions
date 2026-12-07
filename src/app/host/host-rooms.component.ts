@@ -8,7 +8,7 @@ import { HostStore } from './host.store';
 
 @Component({
   selector: 'app-host-rooms',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatButton, MatIconButton, MatCardModule, MatIcon, MatMenuModule, MatRipple],
   templateUrl: './host-rooms.component.html',
 })

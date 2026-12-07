@@ -3,7 +3,7 @@ import { MatIcon } from '@angular/material/icon';
 
 @Component({
   selector: 'app-empty-state',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatIcon],
   template: `
     <mat-icon class="empty-icon">{{ icon() }}</mat-icon>

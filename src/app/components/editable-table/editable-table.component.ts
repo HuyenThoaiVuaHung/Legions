@@ -40,7 +40,7 @@ function compare(a: unknown, b: unknown): number {
 /** Editor-style table: header bar, one rounded row per record, click a cell to edit it in place. */
 @Component({
   selector: 'editable-table',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgTemplateOutlet, FormsModule, MatIcon, MatFormFieldModule, MatInputModule, EditableComponent, EditableFocusDirective, EditModeDirective, ViewModeDirective],
   template: `
     <div class="table-header sticky top-0 z-10 w-full mb-2 px-5 rounded-xl box-border h-12 flex flex-row items-center" role="row">

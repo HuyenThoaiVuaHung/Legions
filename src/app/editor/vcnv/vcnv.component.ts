@@ -18,7 +18,6 @@ import { MatInputModule } from '@angular/material/input';
 
 @Component({
   selector: 'app-vcnv',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.Eager,
   imports: [
     EmptyStateComponent,

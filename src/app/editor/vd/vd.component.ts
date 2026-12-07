@@ -6,7 +6,6 @@ import { IQuestion, QuestionType } from '../editor.interfaces';
 
 @Component({
   selector: 'app-vd',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.Eager,
   imports: [
     QuestionTableComponent,

@@ -22,7 +22,6 @@ import { HostedSettingsDirective } from '../services/hosted-settings.directive';
 
 @Component({
   selector: 'app-general',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.Eager,
   imports: [
     HostedSettingsDirective,

@@ -31,7 +31,7 @@ const HIDE_GALLERY_KEY = 'legion.bank.hideGallery';
 
 @Component({
   selector: 'app-host-bank',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
     RouterLink,

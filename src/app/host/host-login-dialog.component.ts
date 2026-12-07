@@ -12,7 +12,7 @@ type AuthMode = 'login' | 'signup' | 'recover';
 
 @Component({
   selector: 'app-host-login-dialog',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, MatButton, MatDialogModule, MatFormField, MatIcon, MatLabel, MatInput],
   templateUrl: './host-login-dialog.component.html',
 })

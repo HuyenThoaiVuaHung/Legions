@@ -1,23 +1,22 @@
-import { Component, Inject, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MAT_DIALOG_DATA, MatDialogActions, MatDialogClose, MatDialogContainer, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialogActions, MatDialogClose, MatDialogContent, MatDialogTitle } from '@angular/material/dialog';
 
 @Component({
   selector: 'app-confirmation-dialog',
-  standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     MatDialogTitle,
     MatDialogActions,
     MatDialogClose,
     MatButtonModule,
-    MatDialogContent
+    MatDialogContent,
   ],
   templateUrl: './confirmation-dialog.component.html',
-  styleUrl: './confirmation-dialog.component.scss'
+  styleUrl: './confirmation-dialog.component.scss',
 })
 export class ConfirmationDialog {
-  constructor(
-    @Inject(MAT_DIALOG_DATA) public data: { title: string, description?: string } = { title: 'Bạn có chắc không?' }) { }
-
+  readonly data = inject<{ title: string; description?: string }>(MAT_DIALOG_DATA, { optional: true }) ?? {
+    title: 'Bạn có chắc không?',
+  };
 }

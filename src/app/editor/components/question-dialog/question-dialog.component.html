@@ -44,21 +44,21 @@
         </button>
       </h3>
 
-      @if(media){
+      @if (media(); as selectedMedia) {
       <div class="w-full">
-        @if(media.type.startsWith("video")){
+        @if (selectedMedia.type.startsWith("video")) {
         <video
           class="w-full rounded-xl"
           controls
-          src="{{ mediaBlobUrl }}"
+          [src]="mediaBlobUrl()"
         ></video>
-        } @if (media.type.startsWith("image")){
-        <img class="w-full bg-cover rounded-xl" src="{{ mediaBlobUrl }}" />
-        } @if (media.type.startsWith("audio")){
+        } @if (selectedMedia.type.startsWith("image")) {
+        <img class="w-full bg-cover rounded-xl" [src]="mediaBlobUrl()" />
+        } @if (selectedMedia.type.startsWith("audio")) {
         <audio
           class="w-full rounded-xl"
           controls
-          src="{{ mediaBlobUrl }}"
+          [src]="mediaBlobUrl()"
         ></audio>
         }
       </div>
@@ -72,8 +72,8 @@
     mat-flat-button
     [disabled]="questionForm.invalid"
     [mat-dialog-close]="{
-      question: this.questionForm.value,
-      media: this.media,
+      question: questionForm.value,
+      media: media(),
     }"
   >
     Tạo

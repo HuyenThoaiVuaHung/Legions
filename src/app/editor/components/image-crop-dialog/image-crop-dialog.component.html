@@ -2,7 +2,7 @@
   <strong>{{ dialogTitle }}</strong>
 </h3>
 <mat-dialog-content class="cropper-dialog-content">
-  @if (loadFailed) {
+  @if (loadFailed()) {
     <div class="cropper-error" role="alert">
       Không thể tải ảnh. Tệp ảnh có thể bị hỏng hoặc không được hỗ trợ. Vui lòng chọn tệp ảnh hợp lệ (PNG, JPG, WebP, ...).
     </div>
@@ -24,8 +24,8 @@
 </mat-dialog-content>
 <mat-dialog-actions align="end">
   <button mat-stroked-button mat-dialog-close>Hủy</button>
-  @if (allowOriginal && !loadFailed) {
+  @if (allowOriginal && !loadFailed()) {
     <button mat-stroked-button [mat-dialog-close]="data.image">Giữ nguyên</button>
   }
-  <button mat-flat-button [disabled]="!resultImage || loadFailed" [mat-dialog-close]="resultImage">Lưu</button>
+  <button mat-flat-button [disabled]="!resultImage() || loadFailed()" [mat-dialog-close]="resultImage()">Lưu</button>
 </mat-dialog-actions>

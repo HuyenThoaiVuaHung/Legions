@@ -6,7 +6,6 @@ import { EditorDataService } from '../services/editor.data.service';
 
 @Component({
   selector: 'app-chp',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.Eager,
   imports: [
     QuestionTableComponent

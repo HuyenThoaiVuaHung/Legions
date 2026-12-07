@@ -10,7 +10,7 @@ import { FsService } from './fs.service';
 })
 export class EditorMediaService {
   private readonly hosted = inject(HostedEditorSession, { optional: true });
-  constructor(public fs: FsService) { }
+  readonly fs = inject(FsService);
   public getMediaType(filetype: string): QuestionType {
     if (filetype.startsWith('image')) return QuestionType.IMAGE;
     if (filetype.startsWith('video')) return QuestionType.VIDEO;

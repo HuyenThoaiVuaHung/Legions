@@ -1,4 +1,4 @@
-import { Component, Inject, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogClose, MatDialogContent, MatDialogTitle } from '@angular/material/dialog';
 import { ImageCroppedEvent, ImageCropperComponent } from 'ngx-image-cropper';
@@ -17,26 +17,22 @@ export interface ImageCropDialogData {
 
 @Component({
   selector: 'app-image-crop-dialog',
-  standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     MatDialogTitle,
     MatDialogActions,
     MatDialogClose,
     MatButtonModule,
     MatDialogContent,
-    ImageCropperComponent
+    ImageCropperComponent,
   ],
   templateUrl: './image-crop-dialog.component.html',
-  styleUrl: './image-crop-dialog.component.scss'
+  styleUrl: './image-crop-dialog.component.scss',
 })
 export class ImageCropDialog {
-  public resultImage: File | undefined = undefined;
-  public loadFailed = false;
-
-  constructor(
-    @Inject(MAT_DIALOG_DATA) public data: ImageCropDialogData
-  ) {}
+  readonly data = inject<ImageCropDialogData>(MAT_DIALOG_DATA);
+  readonly resultImage = signal<File | undefined>(undefined);
+  readonly loadFailed = signal(false);
 
   get dialogTitle(): string {
     return this.data.title || 'Cắt ảnh';
@@ -68,14 +64,14 @@ export class ImageCropDialog {
     return this.data.allowOriginal ?? false;
   }
 
-  imageCropped(event: ImageCroppedEvent) {
+  imageCropped(event: ImageCroppedEvent): void {
     if (!event.blob) return;
     const base = this.data.image.name.replace(/\.[^.]+$/, '') || 'image';
-    this.resultImage = new File([event.blob], `${base}.png`, { type: 'image/png' });
+    this.resultImage.set(new File([event.blob], `${base}.png`, { type: 'image/png' }));
   }
 
-  onLoadImageFailed() {
-    this.loadFailed = true;
-    this.resultImage = undefined;
+  onLoadImageFailed(): void {
+    this.loadFailed.set(true);
+    this.resultImage.set(undefined);
   }
 }

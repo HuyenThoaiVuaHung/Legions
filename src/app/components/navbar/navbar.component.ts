@@ -16,7 +16,7 @@ export interface Crumb {
 
 @Component({
   selector: 'app-navbar',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, RouterLink, MatIcon, MatChipsModule, MatTooltip],
   template: `
     <header class="w-full box-border">

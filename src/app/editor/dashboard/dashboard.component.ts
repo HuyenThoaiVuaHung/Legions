@@ -38,7 +38,6 @@ const HIDE_GALLERY_KEY = 'legion.offline.hideGallery';
 
 @Component({
   selector: 'app-dashboard',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.Eager,
   imports: [
     FormsModule,

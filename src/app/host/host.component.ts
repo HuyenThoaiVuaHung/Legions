@@ -11,7 +11,7 @@ import { HostRibbon } from './host-ribbon';
 
 @Component({
   selector: 'app-host',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [HostRibbon],
   imports: [NgClass, NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet, MatButton, MatCardModule, MatIcon, MatProgressBar, NavbarComponent],
   templateUrl: './host.component.html',
