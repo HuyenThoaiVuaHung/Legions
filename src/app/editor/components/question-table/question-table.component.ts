@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, effect, inject, input, output } from '@angular/core';
 import { IQuestion, QuestionType, IPlayer } from '../../editor.interfaces';
 import { CdkDropList, CdkDrag, CdkDragHandle, CdkDragDrop, moveItemInArray } from '@angular/cdk/drag-drop';
 import { FormsModule } from '@angular/forms';
@@ -6,7 +6,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { EditableComponent, EditModeDirective, ViewModeDirective, EditableOnEnterDirective, EditableOnEscapeDirective, EditableFocusDirective } from '@ngneat/edit-in-place';
+import { InlineEditComponent, InlineEditModeDirective, InlineViewDirective } from '../../../components/inline-edit/inline-edit.component';
 import { MatCardModule } from '@angular/material/card';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatButtonModule } from '@angular/material/button';
@@ -17,17 +17,14 @@ import { EmptyStateComponent } from '../../../components/empty-state/empty-state
 
 @Component({
   selector: 'question-table',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     EmptyStateComponent,
     CdkDropList,
     CdkDrag,
-    EditableComponent,
-    EditableOnEnterDirective,
-    EditableOnEscapeDirective,
-    EditableFocusDirective,
-    EditModeDirective,
-    ViewModeDirective,
+    InlineEditComponent,
+    InlineEditModeDirective,
+    InlineViewDirective,
     MatIconModule,
     CdkDragHandle,
     MatInputModule,
@@ -45,6 +42,17 @@ import { EmptyStateComponent } from '../../../components/empty-state/empty-state
 export class QuestionTableComponent {
   protected readonly hosted = inject(HostedEditorSession, { optional: true });
   private readonly dialogService = inject(DialogService);
+  private readonly cdr = inject(ChangeDetectorRef);
+
+  constructor() {
+    if (this.hosted) {
+      effect(() => {
+        this.hosted!.set();
+        const data = this.hosted!.data;
+        if (data) void this.hosted!.resolveMedia(data).then(() => this.cdr.markForCheck());
+      });
+    }
+  }
 
   readonly questions = input.required<IQuestion[]>();
   readonly allowDelete = input(true);
@@ -64,9 +72,18 @@ export class QuestionTableComponent {
     return !this.hosted || (this.hosted.canEdit() && !!question.bankId && this.hosted.active() === question.bankId);
   }
 
-  protected async openField(question: IQuestion, field: EditableComponent): Promise<void> {
+  protected async openField(question: IQuestion, field: InlineEditComponent): Promise<void> {
     if (!this.hosted) return;
-    if (await this.hosted.beginQuestion(question, this.questions())) field.displayEditMode();
+    if (await this.hosted.beginQuestion(question, this.questions())) {
+      field.displayEditMode();
+      this.cdr.markForCheck();
+    }
+  }
+
+  protected onTextareaEnter(event: Event, field: InlineEditComponent): void {
+    if ((event as KeyboardEvent).shiftKey) return;
+    event.preventDefault();
+    field.saveEdit();
   }
 
   protected async attach(question: IQuestion, index: number, event: Event): Promise<void> {
@@ -83,7 +100,10 @@ export class QuestionTableComponent {
       try {
         if (!await this.hosted.beginQuestion(question, this.questions())) return;
         await this.hosted.attachQuestion(ctx, file);
-        if (this.hosted.data) await this.hosted.resolveMedia(this.hosted.data);
+        if (this.hosted.data) {
+          await this.hosted.resolveMedia(this.hosted.data);
+          this.cdr.markForCheck();
+        }
       } catch (error) {
         this.hosted.report(error);
       }
@@ -131,6 +151,7 @@ export class QuestionTableComponent {
         return;
       }
       list.push(data.question);
+      this.cdr.markForCheck();
       this.questionsChangeEvent.emit(list);
       this.onQuestionMediaChange.emit({
         questionIndex: list.length - 1,

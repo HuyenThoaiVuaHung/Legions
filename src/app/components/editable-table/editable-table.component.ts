@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { MatIcon } from '@angular/material/icon';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { EditableComponent, EditableFocusDirective, EditModeDirective, ViewModeDirective } from '@ngneat/edit-in-place';
+import { InlineEditComponent, InlineEditModeDirective, InlineViewDirective } from '../inline-edit/inline-edit.component';
 
 /** One column: plain text, or click-to-edit text/number when `edit` is set. A custom cell template overrides both. */
 export interface TableColumn {
@@ -41,7 +41,7 @@ function compare(a: unknown, b: unknown): number {
 @Component({
   selector: 'editable-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, FormsModule, MatIcon, MatFormFieldModule, MatInputModule, EditableComponent, EditableFocusDirective, EditModeDirective, ViewModeDirective],
+  imports: [NgTemplateOutlet, FormsModule, MatIcon, MatFormFieldModule, MatInputModule, InlineEditComponent, InlineEditModeDirective, InlineViewDirective],
   template: `
     <div class="table-header sticky top-0 z-10 w-full mb-2 px-5 rounded-xl box-border h-12 flex flex-row items-center" role="row">
       @for (col of columns(); track col.key; let ci = $index; let last = $last) {
@@ -77,18 +77,18 @@ function compare(a: unknown, b: unknown): number {
             @if (templateFor(col.key); as tpl) {
               <ng-container [ngTemplateOutlet]="tpl" [ngTemplateOutletContext]="{ $implicit: row, index: entry.index }" />
             } @else if (col.edit) {
-              <editable #ed class="w-full" openBindingEvent="dblclick" (dblclick)="$event.stopPropagation()" (modeChange)="$event === 'edit' && begin(row, col)" (save)="commit(row, entry.index, col)">
-                <ng-template viewMode><span class="view" [class.placeholder]="text(row, col) === ''" title="Nhấp đúp để sửa">{{ text(row, col) === '' ? 'Nhấp đúp để nhập.' : text(row, col) }}</span></ng-template>
-                <ng-template editMode>
+              <inline-edit #ed class="w-full" openOn="dblclick" (dblclick)="$event.stopPropagation()" (modeChange)="$event === 'edit' && begin(row, col)" (save)="commit(row, entry.index, col)">
+                <ng-template inlineView><span class="view" [class.placeholder]="text(row, col) === ''" title="Nhấp đúp để sửa">{{ text(row, col) === '' ? 'Nhấp đúp để nhập.' : text(row, col) }}</span></ng-template>
+                <ng-template inlineEdit>
                   <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-full">
                     @if (col.edit === 'number') {
-                      <input matInput type="number" editableFocusable (keydown.enter)="$event.preventDefault(); ed.saveEdit()" (keydown.escape)="ed.cancelEdit()" (blur)="ed.editMode() && ed.saveEdit()" [ngModel]="draft()" (ngModelChange)="draft.set($event)" />
+                      <input matInput type="number" (keydown.enter)="$event.preventDefault(); ed.saveEdit()" (keydown.escape)="ed.cancelEdit()" (blur)="ed.editMode() && ed.saveEdit()" [ngModel]="draft()" (ngModelChange)="draft.set($event)" />
                     } @else {
-                      <textarea matInput editableFocusable (keydown.enter)="$event.preventDefault(); ed.saveEdit()" (keydown.escape)="ed.cancelEdit()" (blur)="ed.editMode() && ed.saveEdit()" [ngModel]="draft()" (ngModelChange)="draft.set($event)"></textarea>
+                      <textarea matInput (keydown.enter)="$event.preventDefault(); ed.saveEdit()" (keydown.escape)="ed.cancelEdit()" (blur)="ed.editMode() && ed.saveEdit()" [ngModel]="draft()" (ngModelChange)="draft.set($event)"></textarea>
                     }
                   </mat-form-field>
                 </ng-template>
-              </editable>
+              </inline-edit>
             } @else {
               <span class="min-w-0 break-words">{{ text(row, col) }}</span>
             }
@@ -107,7 +107,7 @@ function compare(a: unknown, b: unknown): number {
     .table-item.table-item-color, .table-item.table-item-color:hover { background: var(--mat-sys-secondary-container); }
     .table-item:focus-visible, .sort-head:focus-visible { outline: 2px solid var(--mat-sys-primary); outline-offset: -2px; }
     .view { display: block; padding: 4px 8px; margin: -4px -8px; border-radius: 8px; user-select: none; cursor: text; transition: background-color 120ms; }
-    editable:hover .view { background: var(--mat-sys-surface-container-highest); }
+    inline-edit:hover .view { background: var(--mat-sys-surface-container-highest); }
     .placeholder { color: var(--mat-sys-on-surface-variant); font-style: italic; }
     .empty { color: var(--mat-sys-on-surface-variant); }
     .resize-handle { position: absolute; top: 0; bottom: 0; right: -6px; width: 12px; cursor: col-resize; touch-action: none; z-index: 1; }

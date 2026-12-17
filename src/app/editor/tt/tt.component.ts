@@ -6,10 +6,9 @@ import { ImageInputComponent } from '../components/image-input/image-input.compo
 import { IQuestion, QuestionType } from '../editor.interfaces';
 
 import { MatIconModule } from '@angular/material/icon';
-import { EditableComponent, EditModeDirective, ViewModeDirective, EditableOnEnterDirective, EditableOnEscapeDirective, EditableFocusDirective } from '@ngneat/edit-in-place';
+import { InlineEditComponent, InlineEditModeDirective, InlineViewDirective } from '../../components/inline-edit/inline-edit.component';
 import { MatInputModule } from '@angular/material/input';
-import { FormsModule, ReactiveFormsModule } from '@angular/forms';
-import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { EditorMediaService } from '../services/editor.media.service';
 import { DialogService } from '../services/dialog.service';
 
@@ -21,12 +20,9 @@ import { DialogService } from '../services/dialog.service';
     ImageInputComponent,
     MatButtonModule,
     MatIconModule,
-    EditableComponent,
-    EditableOnEnterDirective,
-    EditableOnEscapeDirective,
-    EditableFocusDirective,
-    EditModeDirective,
-    ViewModeDirective,
+    InlineEditComponent,
+    InlineEditModeDirective,
+    InlineViewDirective,
     MatInputModule,
     FormsModule
   ],
@@ -60,7 +56,7 @@ export class EditorTtComponent {
     return this.selectedQuestionIndex;
   }
 
-  async openField(field: EditableComponent): Promise<void> {
+  async openField(field: InlineEditComponent): Promise<void> {
     const rows = this.questions;
     const idx = this.activeIndex;
     if (idx >= 0 && await this.editorDataService.hosted?.beginQuestion(rows[idx], rows)) field.displayEditMode();

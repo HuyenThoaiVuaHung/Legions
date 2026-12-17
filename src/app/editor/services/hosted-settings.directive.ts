@@ -23,7 +23,7 @@ export class HostedSettingsDirective implements OnDestroy {
   private readonly click = (event: MouseEvent): void => {
     const target = event.target instanceof Element ? event.target : null;
     if (this.replaying || this.editor?.active() === 'settings' || !target || target.closest('mat-expansion-panel-header')) return;
-    const control = target.closest<HTMLElement>('editable, input, textarea, button, mat-select, mat-slide-toggle, image-input');
+    const control = target.closest<HTMLElement>('inline-edit, input, textarea, button, mat-select, mat-slide-toggle, image-input');
     if (!control) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -47,7 +47,7 @@ export class HostedSettingsDirective implements OnDestroy {
   };
   private readonly keydown = (event: KeyboardEvent): void => {
     if (this.editor?.active() === 'settings' || event.key === 'Tab' || event.key === 'Escape' || !(event.target instanceof HTMLElement)) return;
-    if (!event.target.closest('input,textarea,editable,button,mat-select,mat-slide-toggle')) return;
+    if (!event.target.closest('input,textarea,inline-edit,button,mat-select,mat-slide-toggle')) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     void this.reserve();

@@ -40,21 +40,20 @@
       [class.flex-col]="mediaPlacement() === 'under'"
       class="w-4/12 flex pr-10 box-border h-full"
     >
-      <editable
+      <inline-edit
         #questionField
         class="flex-grow"
         [enabled]="editable(question)"
-        openBindingEvent="click"
         (save)="save()"
         (cancel)="cancel()"
       >
-        <ng-template viewMode>
+        <ng-template inlineView>
           <strong>Câu {{ $index + 1 }}:</strong>
           @if (hosted && !editable(question) && hosted.canEdit() && !hosted.held(question.bankId ?? '')) {
             <button type="button" class="inline-edit" (click)="openField(question, questionField)">{{ question.question || 'Nhập câu hỏi' }}</button>
           } @else { {{ question.question || (hosted && !editable(question) ? '—' : 'Nhấp để nhập.') }} }
         </ng-template>
-        <ng-template editMode>
+        <ng-template inlineEdit>
           <mat-form-field
             appearance="outline"
             subscriptSizing="dynamic"
@@ -62,16 +61,14 @@
           >
             <textarea
               matInput
-              editableFocusable
               (blur)="questionField.editMode() && questionField.saveEdit()"
-              editableOnEnter
-              (keydown.enter)="hosted && $event.preventDefault()"
-              editableOnEscape
+              (keydown.enter)="onTextareaEnter($event, questionField)"
+              (keydown.escape)="questionField.cancelEdit()"
               [(ngModel)]="question.question"
             ></textarea>
           </mat-form-field>
         </ng-template>
-      </editable>
+      </inline-edit>
       @if(question.mediaSrc){
       <div class="w-max mx-4">
         @if(question.type === questionType.VIDEO){
@@ -95,15 +92,15 @@
     <div
       class="w-4/12 flex justify-between items-center pr-2 box-border h-full"
     >
-      <editable #answerField class="flex-grow" [enabled]="editable(question)" (save)="save()" (cancel)="cancel()">
-        <ng-template viewMode class="">
+      <inline-edit #answerField class="flex-grow" [enabled]="editable(question)" (save)="save()" (cancel)="cancel()">
+        <ng-template inlineView>
           <strong class="w-full text-wrap">
             @if (hosted && !editable(question) && hosted.canEdit() && !hosted.held(question.bankId ?? '')) {
               <button type="button" class="inline-edit" (click)="openField(question, answerField)">{{ question.answer || 'Nhập đáp án' }}</button>
             } @else { {{ question.answer || (hosted && !editable(question) ? '—' : 'Nhấp để nhập.') }} }
           </strong>
         </ng-template>
-        <ng-template editMode>
+        <ng-template inlineEdit>
           <mat-form-field
             appearance="outline"
             subscriptSizing="dynamic"
@@ -111,37 +108,36 @@
           >
             <textarea
               matInput
-              editableFocusable
               (blur)="answerField.editMode() && answerField.saveEdit()"
-              editableOnEnter
-              (keydown.enter)="hosted && $event.preventDefault()"
-              editableOnEscape
+              (keydown.enter)="onTextareaEnter($event, answerField)"
+              (keydown.escape)="answerField.cancelEdit()"
               [(ngModel)]="question.answer"
             ></textarea>
           </mat-form-field>
         </ng-template>
-      </editable>
+      </inline-edit>
     </div>
     <div
       class="w-2/12 flex justify-between items-center pr-2 box-border h-full"
     >
-      <editable #valueField class="flex-grow" [enabled]="editable(question)" (save)="save()" (cancel)="cancel()">
-        <ng-template viewMode class="">
+      <inline-edit #valueField class="flex-grow" [enabled]="editable(question)" (save)="save()" (cancel)="cancel()">
+        <ng-template inlineView>
           <strong class="w-full text-wrap">
             @if (hosted && !editable(question) && hosted.canEdit() && !hosted.held(question.bankId ?? '')) {
               <button type="button" class="inline-edit" (click)="openField(question, valueField)">{{ question.value }}</button>
             } @else { {{ question.value }} }
           </strong>
         </ng-template>
-        <ng-template editMode>
+        <ng-template inlineEdit>
           <mat-form-field
             appearance="outline"
             subscriptSizing="dynamic"
             class="w-24 max-w-full"
           >
             @if (context() === 'vd') {
-              <mat-select editableFocusable [value]="question.value" [aria-label]="'Điểm câu ' + ($index + 1)"
+              <mat-select [value]="question.value" [aria-label]="'Điểm câu ' + ($index + 1)"
                 (selectionChange)="question.value = $event.value; valueField.saveEdit()"
+                (keydown.escape)="valueField.cancelEdit()"
                 (closed)="valueField.editMode() && valueField.cancelEdit()">
                 @if (!finishingPointValues.includes(question.value)) {
                   <mat-option [value]="question.value" disabled>{{ question.value }}</mat-option>
@@ -153,17 +149,16 @@
             } @else {
             <input
               matInput
-              editableFocusable
               (blur)="valueField.editMode() && valueField.saveEdit()"
-              editableOnEnter
-              editableOnEscape
+              (keydown.enter)="$event.preventDefault(); valueField.saveEdit()"
+              (keydown.escape)="valueField.cancelEdit()"
               [(ngModel)]="question.value"
               type="number"
             />
             }
           </mat-form-field>
         </ng-template>
-      </editable>
+      </inline-edit>
     </div>
     <div
       class="flex flex-grow flex-wrap items-center"

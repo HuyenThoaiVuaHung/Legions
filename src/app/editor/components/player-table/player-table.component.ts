@@ -7,10 +7,10 @@ import {
   moveItemInArray,
 } from '@angular/cdk/drag-drop';
 import {
-  EditableComponent,
-  EditModeDirective,
-  ViewModeDirective,
-} from '@ngneat/edit-in-place';
+  InlineEditComponent,
+  InlineEditModeDirective,
+  InlineViewDirective,
+} from '../../../components/inline-edit/inline-edit.component';
 import { FormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -24,9 +24,9 @@ import { EditorDataService } from '../../services/editor.data.service';
   imports: [
     CdkDropList,
     CdkDrag,
-    EditableComponent,
-    EditModeDirective,
-    ViewModeDirective,
+    InlineEditComponent,
+    InlineEditModeDirective,
+    InlineViewDirective,
     MatIconModule,
     CdkDragHandle,
     MatInputModule,

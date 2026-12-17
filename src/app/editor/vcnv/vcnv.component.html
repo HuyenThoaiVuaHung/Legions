@@ -4,10 +4,9 @@
     <div class="flex flex-wrap items-center justify-between gap-3 min-h-10 mb-3">
       <div class="flex flex-wrap items-baseline gap-2.5">
         <span class="mat-label-large opacity-75">Chướng ngại vật:</span>
-        <editable
+        <inline-edit
           #obstacleField
           [enabled]="!editorDataService.hosted || (editorDataService.hosted.canEdit() && editorDataService.hosted.active() === 'settings')"
-          openBindingEvent="click"
           (save)="saveObstacle()"
           (cancel)="
             editorDataService.editorData.questionBank.vcnv.cnv = cache;
@@ -17,7 +16,7 @@
             cache = editorDataService.editorData.questionBank.vcnv.cnv
           "
         >
-          <ng-template viewMode>
+          <ng-template inlineView>
             @let obstacle = editorDataService.editorData.questionBank.vcnv.cnv;
             @if (editorDataService.hosted; as hosted) {
               @if (hosted.canEdit() && !hosted.held('settings')) {
@@ -34,21 +33,20 @@
               }}</span>
             }
           </ng-template>
-          <ng-template editMode>
+          <ng-template inlineEdit>
             <mat-form-field appearance="outline" subscriptSizing="dynamic" class="min-w-48">
               <input
                 matInput
-                editableOnEnter
-                editableOnEscape
-                editableFocusable
                 (blur)="obstacleField.editMode() && obstacleField.saveEdit()"
+                (keydown.enter)="$event.preventDefault(); obstacleField.saveEdit()"
+                (keydown.escape)="obstacleField.cancelEdit()"
                 [(ngModel)]="
                   editorDataService.editorData.questionBank.vcnv.cnv
                 "
               />
             </mat-form-field>
           </ng-template>
-        </editable>
+        </inline-edit>
       </div>
     </div>
     <question-table

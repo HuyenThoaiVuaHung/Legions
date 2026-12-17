@@ -23,40 +23,42 @@
     [cdkDragDisabled]="!editable()"
   >
     <div class="w-7/12 flex items-center h-full">
-      <editable [enabled]="editable()" (save)="save()">
-        <ng-template viewMode>
+      <inline-edit #nameField [enabled]="editable()" (save)="save()">
+        <ng-template inlineView>
           {{ player.name }}
         </ng-template>
-        <ng-template editMode>
+        <ng-template inlineEdit>
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <input
               matInput
-              editableOnEnter
-              editableOnEscape
+              (blur)="nameField.editMode() && nameField.saveEdit()"
+              (keydown.enter)="$event.preventDefault(); nameField.saveEdit()"
+              (keydown.escape)="nameField.cancelEdit()"
               [(ngModel)]="player.name"
             />
           </mat-form-field>
         </ng-template>
-      </editable>
+      </inline-edit>
     </div>
     <div class="w-3/12 flex items-center h-full">
       <strong>
-        <editable [enabled]="editable()" (save)="save()">
-          <ng-template viewMode>
+        <inline-edit #scoreField [enabled]="editable()" (save)="save()">
+          <ng-template inlineView>
             {{ player.score }}
           </ng-template>
-          <ng-template editMode>
+          <ng-template inlineEdit>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <input
                 matInput
                 type="number"
-                editableOnEnter
-                editableOnEscape
+                (blur)="scoreField.editMode() && scoreField.saveEdit()"
+                (keydown.enter)="$event.preventDefault(); scoreField.saveEdit()"
+                (keydown.escape)="scoreField.cancelEdit()"
                 [(ngModel)]="player.score"
               />
             </mat-form-field>
           </ng-template>
-        </editable>
+        </inline-edit>
       </strong>
     </div>
     @if (editable()) {

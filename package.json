@@ -19,7 +19,6 @@
     "@angular/platform-browser": "^22.3.2",
     "@angular/router": "^22.3.2",
     "@material/material-color-utilities": "^0.4.0",
-    "@ngneat/edit-in-place": "^1.9.0",
     "ajv": "^8.8.0",
     "autoprefixer": "^10.4.0",
     "jszip": "^3.10.1",
