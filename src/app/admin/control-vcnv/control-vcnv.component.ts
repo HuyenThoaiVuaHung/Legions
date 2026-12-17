@@ -17,6 +17,7 @@ import { CellEdit, EditableTableComponent, TableCellDirective, TableColumn } fro
 import { FormObstacleComponent } from '../../components/forms/form-obstacle/form-obstacle.component';
 import { FormQVcnvComponent } from '../../components/forms/form-q-vcnv/form-q-vcnv.component';
 import { MenuItemComponent } from '../../components/menu-item/menu-item.component';
+import { MediaDropzoneComponent } from '../../components/media-dropzone/media-dropzone.component';
 import { POSITION_LABELS } from '../../core/constants';
 import { Player, VcnvObstacle, VcnvQuestion, VcnvRound } from '../../core/contracts/game';
 import { queryParamState } from '../../core/query-param';
@@ -59,6 +60,7 @@ import { ResizeGroupDirective } from '../../components/resizable/resize-group.di
     EditableTableComponent,
     TableCellDirective,
     MatTooltip,
+    MediaDropzoneComponent,
     MenuItemComponent,
   ],
 })
@@ -223,11 +225,8 @@ export class ControlVcnvComponent {
     this.round.set(await this.api.putRound('vcnv', updated));
   }
 
-  async onObstacleImage(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file || !this.round()) return;
+  async onObstacleImage(file: File): Promise<void> {
+    if (!this.round()) return;
     const cropped = await this.dialogService.openCropDialog(file, 'vcnv');
     if (!cropped) return;
     const round = this.round();

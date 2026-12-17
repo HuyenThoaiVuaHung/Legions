@@ -66,15 +66,21 @@
     </mat-card-header>
     <mat-card-content class="overflow-y-auto min-h-0">
       @if (round(); as data) {
-        <button type="button" class="obstacle-image group relative block w-full aspect-video rounded-xl overflow-hidden" [class.empty]="!hasObstacleImage()" [disabled]="uploadingObstacle()" (click)="obstacleInput.click()" [matTooltip]="hasObstacleImage() ? 'Đổi ảnh chướng ngại vật' : 'Tải ảnh chướng ngại vật'">
+        <app-media-dropzone
+          [hasPreview]="hasObstacleImage()"
+          [loading]="uploadingObstacle()"
+          [disabled]="uploadingObstacle()"
+          [aspectVideo]="true"
+          accept="image/*"
+          label="Tải ảnh lên"
+          replaceLabel="Đổi ảnh"
+          [tooltip]="hasObstacleImage() ? 'Đổi ảnh chướng ngại vật' : 'Tải ảnh chướng ngại vật'"
+          (fileSelected)="onObstacleImage($event)"
+        >
           @if (obstaclePreviewSrcs().length) {
             <cnv-viewer class="absolute inset-0 block w-full h-full" [cnvMediaSrcs]="obstaclePreviewSrcs()" />
           }
-          <span class="obstacle-image-hint absolute inset-0 flex flex-col items-center justify-center gap-1 transition-opacity" [class.opacity-0]="hasObstacleImage()" [class.group-hover:opacity-100]="hasObstacleImage()" [class.group-focus-visible:opacity-100]="hasObstacleImage()">
-            @if (uploadingObstacle()) { <mat-progress-spinner mode="indeterminate" [diameter]="28" /> } @else { <mat-icon>add_photo_alternate</mat-icon>{{ hasObstacleImage() ? 'Đổi ảnh' : 'Tải ảnh lên' }} }
-          </span>
-        </button>
-        <input #obstacleInput type="file" accept="image/*" hidden (change)="onObstacleImage($event)" />
+        </app-media-dropzone>
         <editable-table class="block mt-2" [rows]="obstacleRows()" [columns]="obstacleColumns" (cellSave)="saveObstacleCell($event)" />
       } @else {
         <p class="opacity-70">Chưa có chướng ngại vật.</p>

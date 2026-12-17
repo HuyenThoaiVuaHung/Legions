@@ -1,0 +1,75 @@
+<mat-card
+  appearance="outlined"
+  matRipple
+  [matRippleDisabled]="isDisabled()"
+  class="zone"
+  [class.empty]="!showPreview()"
+  [class.preview]="showPreview()"
+  [class.aspect-video]="aspectVideo()"
+  [class.compact]="compact()"
+  [class.dragging]="dragging()"
+  [class.disabled]="isDisabled()"
+  [matTooltip]="tooltip()"
+  [matTooltipDisabled]="!tooltip()"
+  (dragover)="onDragOver($event)"
+  (dragleave)="onDragLeave($event)"
+  (drop)="onDrop($event)"
+>
+  @if (!showPreview()) {
+    <button
+      type="button"
+      class="trigger"
+      [disabled]="isDisabled()"
+      (click)="openFilePicker()"
+    >
+      @if (loading()) {
+        <mat-progress-spinner mode="indeterminate" [diameter]="28" />
+      } @else {
+        <mat-icon>{{ resolvedIcon() }}</mat-icon>
+        <span>{{ label() }}</span>
+      }
+    </button>
+  } @else {
+    <div class="media">
+      @if (src(); as imageSrc) {
+        <img [src]="imageSrc" [alt]="label()" class="preview-img" />
+      } @else {
+        <ng-content />
+      }
+    </div>
+    <div
+      class="overlay"
+      [class.visible]="loading() || dragging()"
+      (click)="openFilePicker()"
+    >
+      @if (loading()) {
+        <mat-progress-spinner mode="indeterminate" [diameter]="28" />
+      } @else {
+        <button
+          matButton="tonal"
+          type="button"
+          [disabled]="isDisabled()"
+          (click)="$event.stopPropagation(); openFilePicker()"
+        >
+          <mat-icon>upload_file</mat-icon>
+          {{ replaceLabel() }}
+        </button>
+      }
+    </div>
+  }
+</mat-card>
+
+<input
+  #fileInput
+  type="file"
+  class="file-input"
+  tabindex="-1"
+  aria-hidden="true"
+  [accept]="acceptedTypes()"
+  [disabled]="isDisabled()"
+  (change)="onFileInput($event)"
+/>
+
+@if (error(); as err) {
+  <small class="error" role="alert">{{ err }}</small>
+}
