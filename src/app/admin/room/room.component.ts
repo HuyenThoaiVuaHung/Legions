@@ -6,6 +6,7 @@ import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatDialog } from '@angular/material/dialog';
+import { MatDivider } from '@angular/material/divider';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
@@ -26,7 +27,7 @@ import { queryParamState } from '../../core/query-param';
 @Component({
   selector: 'app-room', templateUrl: './room.component.html', styleUrl: './room.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, MatButton, MatIcon, MatIconButton, MatTooltip, MatExpansionModule, MatFormFieldModule, MatInput, MatProgressBar, MatSelectModule, MatSlideToggle],
+  imports: [DatePipe, FormsModule, MatButton, MatDivider, MatIcon, MatIconButton, MatTooltip, MatExpansionModule, MatFormFieldModule, MatInput, MatProgressBar, MatSelectModule, MatSlideToggle],
 })
 export class RoomComponent {
   private readonly api = inject(ApiService);
@@ -97,6 +98,8 @@ export class RoomComponent {
   protected username = '';
   protected bankItemId = '';
   protected bankName = '';
+  protected syncBankItemId = '';
+  protected readonly syncing = signal(false);
 
   constructor() {
     const timer = setInterval(() => this.now.set(Date.now()), 1000);
@@ -135,7 +138,13 @@ export class RoomComponent {
       if (localStorage.getItem(STORAGE_KEYS.accountToken)) {
         const profile = await this.api.me();
         this.owner.set(profile.accountId === room.ownerAccountId && profile.rooms.some((item) => item.roomId === room.roomId));
-        if (this.owner()) this.bank.set((await this.api.bank()).items);
+        if (this.owner()) {
+          const items = (await this.api.bank()).items;
+          this.bank.set(items);
+          if (!this.syncBankItemId && room.sourceBankItemId && items.some((item) => item.id === room.sourceBankItemId)) {
+            this.syncBankItemId = room.sourceBankItemId;
+          }
+        }
       }
       if (this.owner() && this.route.snapshot.fragment === 'bank') {
         setTimeout(() => document.getElementById('bank')?.scrollIntoView({ behavior: 'smooth' }));
@@ -206,6 +215,30 @@ export class RoomComponent {
     if (!await this.confirm('Thu hồi liên kết', 'Các phiên dùng liên kết này sẽ bị thu hồi.', 'Thu hồi')) return;
     try { await this.api.deleteRoomLink(id); this.links.set(await this.api.roomLinks()); } catch (error) { this.error(error); }
   }
+  async syncFromBank(): Promise<void> {
+    const targetId = this.syncBankItemId || this.room()?.sourceBankItemId;
+    if (!targetId) {
+      this.snackBar.open('Vui lòng chọn bộ câu hỏi để cập nhật.', 'Đóng', { duration: 3000 });
+      return;
+    }
+    const ok = await this.confirm(
+      'Cập nhật câu hỏi từ bộ câu hỏi',
+      'Câu hỏi và media của 5 vòng sẽ được cập nhật từ bộ câu hỏi đã chọn. Tên thí sinh, điểm số và vị trí hiện tại của phòng sẽ được giữ nguyên.',
+      'Cập nhật',
+    );
+    if (!ok) return;
+    this.syncing.set(true);
+    try {
+      await this.api.syncFromBank(targetId);
+      await this.load();
+      this.snackBar.open('Đã cập nhật câu hỏi từ bộ câu hỏi.', 'Đóng', { duration: 3000 });
+    } catch (error) {
+      this.error(error);
+    } finally {
+      this.syncing.set(false);
+    }
+  }
+
   async save(): Promise<void> {
     if (this.bankItemId && !await this.confirm('Thay bản lưu', 'Bản lưu trong ngân hàng sẽ bị ghi đè.', 'Thay thế')) return;
     try {

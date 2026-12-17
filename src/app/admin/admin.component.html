@@ -12,6 +12,16 @@
   </div>
 }
 
+@if (waitingScreenLocked()) {
+  <div role="status" class="flex flex-wrap items-center justify-between gap-3 mx-4 mb-2 px-4 py-2 rounded-xl bg-[var(--mat-sys-secondary-container)] text-[var(--mat-sys-on-secondary-container)]">
+    <span class="flex items-center gap-2 text-sm font-medium">
+      <mat-icon>pause_presentation</mat-icon>
+      Đang khóa màn hình chờ. Thí sinh và khán giả chưa thấy vòng thi.
+    </span>
+    <button mat-button type="button" (click)="toggleWaitingScreenLock()">Mở lại</button>
+  </div>
+}
+
 <div class="flex-1 min-h-0 px-4 pb-4 box-border grid grid-rows-[minmax(0,1fr)] gap-3 transition-[grid-template-columns] duration-200" [style.grid-template-columns]="menuOpen() ? '14rem minmax(0,1fr)' : '4rem minmax(0,1fr)'">
   <mat-nav-list class="side-nav min-h-0" [class.collapsed]="!menuOpen()" aria-label="Menu quản trị">
     <button
@@ -44,6 +54,30 @@
       type="button"
       mat-list-item
       class="side-nav-score"
+      [activated]="soundboardDock.isOpen() || soundboardPlaying()"
+      [attr.aria-pressed]="soundboardDock.isOpen()"
+      (click)="soundboardDock.toggle()"
+      [matTooltip]="soundboardPlaying() ? 'Bảng âm thanh (đang phát)' : 'Mở bảng âm thanh'"
+      matTooltipPosition="right"
+      [attr.aria-label]="menuOpen() ? null : 'Bảng âm thanh'">
+      <mat-icon matListItemIcon>graphic_eq</mat-icon>
+      <span matListItemTitle>{{ soundboardPlaying() ? 'Đang phát âm thanh' : 'Bảng âm thanh' }}</span>
+    </button>
+    <button
+      type="button"
+      mat-list-item
+      [activated]="waitingScreenLocked()"
+      [attr.aria-pressed]="waitingScreenLocked()"
+      (click)="toggleWaitingScreenLock()"
+      [matTooltip]="waitingScreenLocked() ? 'Đang khóa màn hình chờ, bấm để mở lại' : 'Khóa màn hình chờ để xem trước đề'"
+      matTooltipPosition="right"
+      [attr.aria-label]="menuOpen() ? null : 'Màn hình chờ'">
+      <mat-icon matListItemIcon>{{ waitingScreenLocked() ? 'lock' : 'pause_presentation' }}</mat-icon>
+      <span matListItemTitle>{{ waitingScreenLocked() ? 'Đang khóa chờ' : 'Màn hình chờ' }}</span>
+    </button>
+    <button
+      type="button"
+      mat-list-item
       [activated]="showingPoints()"
       [attr.aria-pressed]="showingPoints()"
       (click)="togglePoints()"
@@ -69,3 +103,5 @@
     <router-outlet></router-outlet>
   </div>
 </div>
+
+<app-soundboard-dock #soundboardDock />

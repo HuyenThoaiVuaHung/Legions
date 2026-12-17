@@ -1,0 +1,42 @@
+.dock {
+  border: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container-high);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--mat-sys-shadow) 32%, transparent);
+
+  &.drop-active { border-color: var(--mat-sys-primary); }
+}
+
+.dock-header {
+  cursor: grab;
+  background: var(--mat-sys-surface-container-highest);
+
+  &:active { cursor: grabbing; }
+}
+
+.dock-row { border-bottom: 1px solid var(--mat-sys-outline-variant); }
+.dock-footer { border-top: 1px solid var(--mat-sys-outline-variant); }
+
+.active-toggle {
+  color: var(--mat-sys-primary);
+  background: color-mix(in srgb, var(--mat-sys-primary) 14%, transparent);
+}
+
+.pad {
+  border: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container);
+  transition: background-color 120ms ease, border-color 120ms ease;
+
+  &.active {
+    border-color: var(--mat-sys-primary);
+    background: var(--mat-sys-secondary-container);
+    color: var(--mat-sys-on-secondary-container);
+  }
+}
+
+.pad-trigger {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: var(--mat-sys-label-large);
+  cursor: pointer;
+}

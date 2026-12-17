@@ -1,0 +1,128 @@
+<ng-template #panelTpl>
+  <mat-card
+    appearance="raised"
+    class="dock w-96 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl"
+    [class.!w-76]="collapsed()"
+    [class.drop-active]="draggingFiles()"
+    cdkDrag
+    cdkDragBoundary="body"
+    (dragover)="onDragOver($event)"
+    (dragleave)="onDragLeave($event)"
+    (drop)="onDrop($event)"
+  >
+    <header class="dock-header flex items-center gap-1.5 py-2 pr-2 pl-2.5 select-none" cdkDragHandle>
+      <mat-icon class="opacity-50 !w-[18px] !h-[18px] !text-[18px]" aria-hidden="true">drag_indicator</mat-icon>
+      <mat-icon [class.text-primary]="playback().playing">graphic_eq</mat-icon>
+      <div class="flex-1 min-w-0 flex flex-col">
+        <span class="mat-title-small truncate">{{ activeClipName() ?? 'Bảng âm thanh' }}</span>
+        @if (!collapsed()) {
+          <small class="mat-body-small opacity-75">
+            {{ playback().playing ? 'Đang phát trên màn hình khán giả' : 'Phát trực tiếp trên màn hình khán giả' }}
+          </small>
+        }
+      </div>
+      @if (collapsed() && playback().playing) {
+        <button mat-icon-button type="button" matTooltip="Dừng phát" aria-label="Dừng phát" (click)="stop()">
+          <mat-icon>stop</mat-icon>
+        </button>
+      }
+      <button
+        mat-icon-button
+        type="button"
+        [matTooltip]="collapsed() ? 'Mở rộng' : 'Thu gọn'"
+        [attr.aria-label]="collapsed() ? 'Mở rộng bảng âm thanh' : 'Thu gọn bảng âm thanh'"
+        (click)="toggleCollapsed()"
+      >
+        <mat-icon>{{ collapsed() ? 'expand_less' : 'expand_more' }}</mat-icon>
+      </button>
+      <button mat-icon-button type="button" matTooltip="Đóng" aria-label="Đóng bảng âm thanh" (click)="close()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </header>
+
+    @if (!collapsed()) {
+      @if (loading() || uploading()) {
+        <mat-progress-bar mode="indeterminate" aria-label="Đang tải bảng âm thanh" />
+      }
+
+      <div class="dock-row flex items-center gap-0.5 py-1 pr-3 pl-1.5">
+        <button mat-icon-button type="button" [disabled]="!playback().playing" matTooltip="Dừng phát" aria-label="Dừng phát" (click)="stop()">
+          <mat-icon>stop</mat-icon>
+        </button>
+        <button
+          mat-icon-button
+          type="button"
+          [class.active-toggle]="playback().loop"
+          [attr.aria-pressed]="playback().loop"
+          [matTooltip]="playback().loop ? 'Tắt lặp lại' : 'Bật lặp lại'"
+          aria-label="Lặp lại"
+          (click)="toggleLoop()"
+        >
+          <mat-icon>repeat</mat-icon>
+        </button>
+        <button
+          mat-icon-button
+          type="button"
+          [class.active-toggle]="playback().muted"
+          [attr.aria-pressed]="playback().muted"
+          [matTooltip]="playback().muted ? 'Bật tiếng' : 'Tắt tiếng'"
+          aria-label="Tắt tiếng"
+          (click)="toggleMute()"
+        >
+          <mat-icon>{{ playback().muted || volumePercent() === 0 ? 'volume_off' : 'volume_up' }}</mat-icon>
+        </button>
+        <mat-slider class="flex-1 min-w-16" min="0" max="100" step="2" aria-label="Âm lượng bảng âm thanh">
+          <input matSliderThumb [value]="playback().muted ? 0 : volumePercent()" (valueChange)="onVolumeInput($event)" />
+        </mat-slider>
+        <span class="min-w-10 text-right mat-label-medium opacity-75">{{ playback().muted ? 0 : volumePercent() }}%</span>
+      </div>
+
+      <div class="max-h-68 overflow-y-auto p-2.5">
+        @if (clips().length === 0 && !loading()) {
+          <div class="flex flex-col items-center gap-2 py-5 px-3 text-center mat-body-small opacity-75">
+            <mat-icon>music_note</mat-icon>
+            <span>Chưa có âm thanh nào. Kéo thả tệp MP3, WAV, OGG vào đây hoặc bấm thêm.</span>
+          </div>
+        } @else {
+          <div class="grid grid-cols-2 gap-2">
+            @for (clip of clips(); track clip.id) {
+              @let active = playback().playing && playback().clipId === clip.id;
+              <div class="pad flex items-center rounded-xl" [class.active]="active">
+                <button
+                  type="button"
+                  class="pad-trigger flex-1 min-w-0 flex items-center gap-1.5 py-2.5 pr-1 pl-2.5 text-start"
+                  [attr.aria-pressed]="active"
+                  (click)="triggerPad(clip)"
+                >
+                  <mat-icon>{{ active ? 'stop_circle' : 'play_arrow' }}</mat-icon>
+                  <span class="truncate">{{ clip.name }}</span>
+                </button>
+                <button mat-icon-button type="button" class="shrink-0" [matMenuTriggerFor]="clipMenu" aria-label="Tùy chọn âm thanh">
+                  <mat-icon>more_vert</mat-icon>
+                </button>
+                <mat-menu #clipMenu="matMenu">
+                  <button mat-menu-item (click)="renameClip(clip)">
+                    <mat-icon>edit</mat-icon>
+                    <span>Đổi tên</span>
+                  </button>
+                  <button mat-menu-item (click)="deleteClip(clip)">
+                    <mat-icon>delete</mat-icon>
+                    <span>Xóa</span>
+                  </button>
+                </mat-menu>
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      <footer class="dock-footer flex justify-end py-2 px-2.5">
+        <input #fileInput type="file" class="hidden" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac" multiple (change)="onFileSelected($event)" />
+        <button mat-stroked-button type="button" [disabled]="uploading()" (click)="fileInput.click()">
+          <mat-icon>upload_file</mat-icon>
+          Thêm âm thanh
+        </button>
+      </footer>
+    }
+  </mat-card>
+</ng-template>

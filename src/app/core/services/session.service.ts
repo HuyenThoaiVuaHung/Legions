@@ -1,7 +1,7 @@
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Role, TokenPayload, JoinRoomResponse } from '../contracts/api';
-import { LiveStateSnapshot, MatchState } from '../contracts/game';
+import { LiveStateSnapshot, MatchState, SoundboardStateUpdate } from '../contracts/game';
 import { PLAYER_ROUTE_BY_POSITION, STORAGE_KEYS } from '../constants';
 import { TokenStore } from './token.store';
 import { ApiService } from './api.service';
@@ -37,6 +37,8 @@ export class SessionService {
   readonly roomExpiring = signal<number | null>(null);
   readonly match = signal<MatchState | null>(null);
   readonly liveState = signal<LiveStateSnapshot | null>(null);
+  readonly waitingScreenLocked = signal(false);
+  readonly soundboardState = signal<SoundboardStateUpdate | null>(null);
 
   readonly role = computed<Role | null>(() => this.identity()?.roleId ?? null);
   readonly playerIndex = computed(() => this.identity()?.index ?? null);
@@ -48,9 +50,10 @@ export class SessionService {
   constructor() {
     effect(() => {
       const position = this.match()?.position;
+      const locked = this.waitingScreenLocked();
       const role = this.role();
       if (!this.followMatch() || !position || (role !== Role.Player && role !== Role.Viewer)) return;
-      if (position === 'H') {
+      if (locked || position === 'H') {
         if (this.multiRoom() || this.router.url.includes('/player')) {
           void this.router.navigateByUrl(this.base() + '/player/waiting');
         }
@@ -81,6 +84,8 @@ export class SessionService {
     this.identity.set(null);
     this.match.set(null);
     this.liveState.set(null);
+    this.waitingScreenLocked.set(false);
+    this.soundboardState.set(null);
     this.roomExpiring.set(null);
     this.config.reset();
     this.network.serverUrl.set(url);
@@ -119,6 +124,7 @@ export class SessionService {
     const base = this.base();
     if (role === Role.Admin) return base + '/admin';
     if (role === Role.Mc) return base + '/mc';
+    if (this.waitingScreenLocked()) return base + '/player/waiting';
     const position = this.match()?.position;
     if (position && position !== 'H') return base + (PLAYER_ROUTE_BY_POSITION[position] ?? '/player/waiting');
     return base + '/player/waiting';
@@ -131,6 +137,8 @@ export class SessionService {
     this.identity.set(null);
     this.match.set(null);
     this.liveState.set(null);
+    this.waitingScreenLocked.set(false);
+    this.soundboardState.set(null);
     this.roomExpiring.set(null);
     this.config.reset();
     this.network.closeRoomSocket();
@@ -152,10 +160,14 @@ export class SessionService {
 
   private async loadRoom(token?: string): Promise<void> {
     this.liveState.set(null);
+    this.waitingScreenLocked.set(false);
+    this.soundboardState.set(null);
     let hasConnectedOnce = false;
     this.network.connect(this.network.serverUrl(), token);
     this.network.on<[MatchState]>(MATCH_UPDATE_EVENT, (match) => this.match.set(match));
-    this.network.on<[LiveStateSnapshot]>('live-state', (snapshot) => this.liveState.set(snapshot));
+    this.network.on<[LiveStateSnapshot]>('live-state', (snapshot) => this.applyLiveState(snapshot));
+    this.network.on<[boolean]>('waiting-screen-lock', (locked) => this.waitingScreenLocked.set(locked));
+    this.network.on<[SoundboardStateUpdate]>('soundboard-state', (update) => this.soundboardState.set(update));
     this.network.on<[PublicConfig]>('update-config', (config) => this.config.apply(config));
     this.network.on<[]>('connect', () => {
       if (hasConnectedOnce) {
@@ -171,9 +183,17 @@ export class SessionService {
       this.api.getLiveState().then((s) => {
         // Don't overwrite a fresher socket snapshot if one already arrived.
         const current = this.liveState();
-        if (!current || s.serverTime >= current.serverTime) this.liveState.set(s);
+        if (!current || s.serverTime >= current.serverTime) this.applyLiveState(s);
       }).catch(() => undefined),
     ]);
+  }
+
+  private applyLiveState(snapshot: LiveStateSnapshot): void {
+    this.liveState.set(snapshot);
+    this.waitingScreenLocked.set(snapshot.waitingScreenLocked === true);
+    if (snapshot.soundboard) {
+      this.soundboardState.set({ state: snapshot.soundboard, serverTime: snapshot.serverTime });
+    }
   }
 
   /**
@@ -186,6 +206,8 @@ export class SessionService {
     if (!wasAuthenticated) return;
     this.clearToken();
     this.identity.set(null);
+    this.waitingScreenLocked.set(false);
+    this.soundboardState.set(null);
     this.roomExpiring.set(null);
     if (this.multiRoom()) {
       this.network.closeRoomSocket();
@@ -203,6 +225,8 @@ export class SessionService {
   disconnect(): void {
     this.clearToken();
     this.identity.set(null);
+    this.waitingScreenLocked.set(false);
+    this.soundboardState.set(null);
     this.roomExpiring.set(null);
     this.match.set(null);
     this.serverReady.set(false);

@@ -12,7 +12,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { POSITION_LABELS, STORAGE_KEYS } from '../core/constants';
 import { MatchPosition } from '../core/contracts/game';
 import { ApiService } from '../core/services/api.service';
+import { NetworkService } from '../core/services/network.service';
 import { SessionService } from '../core/services/session.service';
+import { SoundboardDockComponent } from './soundboard-dock/soundboard-dock.component';
 
 interface NavItem {
   route: string;
@@ -54,10 +56,12 @@ const SECTION_BY_SEGMENT: Record<string, string> = {
     MatListItem,
     MatListItemIcon,
     MatListItemTitle,
+    SoundboardDockComponent,
   ],
 })
 export class AdminComponent {
   private readonly api = inject(ApiService);
+  private readonly network = inject(NetworkService);
   private readonly router = inject(Router);
   protected readonly session = inject(SessionService);
   private readonly snackBar = inject(MatSnackBar);
@@ -96,6 +100,10 @@ export class AdminComponent {
 
   protected readonly showingPoints = computed(() => this.session.match()?.position === 'PNTS');
 
+  protected readonly waitingScreenLocked = computed(() => this.session.waitingScreenLocked());
+
+  protected readonly soundboardPlaying = computed(() => this.session.soundboardState()?.state.playing === true);
+
   private positionBeforePoints: MatchPosition = 'H';
 
   protected readonly trail = computed<Crumb[]>(() => {
@@ -117,6 +125,10 @@ export class AdminComponent {
     if (this.roomOwner()) { await this.router.navigateByUrl('/host'); return; }
     this.session.logout();
     await this.router.navigateByUrl('/');
+  }
+
+  toggleWaitingScreenLock(): void {
+    this.network.emit('set-waiting-screen-lock', !this.waitingScreenLocked());
   }
 
   async togglePoints(): Promise<void> {

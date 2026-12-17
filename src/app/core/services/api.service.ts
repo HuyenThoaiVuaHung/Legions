@@ -7,6 +7,7 @@ import {
   LegionImportResponse,
   LoginResponse,
   MediaUploadResponse,
+  SyncFromBankResponse,
   UPLOAD_FIELD,
   UpdateKdControlRequest,
 } from '../contracts/api';
@@ -17,6 +18,7 @@ import {
   Player,
   RoundDataMap,
   RoundKind,
+  SoundboardClip,
 } from '../contracts/game';
 import { QuestionSetItem } from '../contracts/bank';
 import { STORAGE_KEYS } from '../constants';
@@ -64,6 +66,16 @@ export class ApiService {
   createRoomLink(body: CreateRoomLinkRequest): Promise<CreateRoomLinkResponse> { return firstValueFrom(this.http.post<CreateRoomLinkResponse>(this.url(API_PATHS.roomLinks), body)); }
   deleteRoomLink(id: string): Promise<void> { return firstValueFrom(this.http.delete<void>(this.url(API_PATHS.roomLink(id)))); }
   saveToBank(body: { name?: string; bankItemId?: string }): Promise<BankItem> { return firstValueFrom(this.http.post<BankItem>(this.url(API_PATHS.saveToBank), body)); }
+  syncFromBank(bankItemId?: string): Promise<SyncFromBankResponse> { return firstValueFrom(this.http.post<SyncFromBankResponse>(this.url(API_PATHS.syncFromBank), bankItemId ? { bankItemId } : {})); }
+  getSoundboardClips(): Promise<SoundboardClip[]> { return firstValueFrom(this.http.get<SoundboardClip[]>(this.url(API_PATHS.soundboard))); }
+  uploadSoundboardClip(file: File, name?: string): Promise<SoundboardClip> {
+    const form = new FormData();
+    form.append(UPLOAD_FIELD, file);
+    if (name?.trim()) form.append('name', name.trim());
+    return firstValueFrom(this.http.post<SoundboardClip>(this.url(API_PATHS.soundboard), form));
+  }
+  renameSoundboardClip(id: string, name: string): Promise<SoundboardClip> { return firstValueFrom(this.http.patch<SoundboardClip>(this.url(API_PATHS.soundboardClip(id)), { name })); }
+  deleteSoundboardClip(id: string): Promise<void> { return firstValueFrom(this.http.delete<void>(this.url(API_PATHS.soundboardClip(id)))); }
   bank(): Promise<{ items: QuestionSetItem[]; usedBytes: number; maxBytes: number; maxItems: number }> { return firstValueFrom(this.http.get<{ items: QuestionSetItem[]; usedBytes: number; maxBytes: number; maxItems: number }>(this.url(API_PATHS.bank), { headers: this.accountHeaders() })); }
   async uploadBank(file: File): Promise<BankItem> { const editorData: unknown = JSON.parse(await file.text()); return firstValueFrom(this.http.post<BankItem>(this.url(API_PATHS.bank), { editorData }, { headers: this.accountHeaders() })); }
   downloadBank(id: string): Promise<Blob> { return firstValueFrom(this.http.get(this.url(API_PATHS.bankItem(id) + '/export'), { headers: this.accountHeaders(), responseType: 'blob' })); }

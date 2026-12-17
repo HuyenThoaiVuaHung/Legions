@@ -150,7 +150,7 @@
         </div>
       </menu-item>
     </div>
-    <div class="mt-4 flex gap-4">
+    <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
       <image-input
         title="Logo"
         description="Sẽ xuất hiện như Watermark ở trong các câu hỏi."
@@ -173,7 +173,7 @@
         (imageChangeEvent)="handleImageChange($event, 'logo-long')"
       />
     </div>
-    <div class="mt-4 flex gap-4">
+    <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
       <image-input
         title="Placeholder"
         description="Sẽ xuất hiện để che hình ảnh và video trước khi hiện trong phần thi Tăng Tốc và Về Đích."
@@ -207,11 +207,10 @@
         title="Hình ảnh thí sinh"
         description="Sẽ xuất hiện ở phần tổng kết điểm các thí sinh."
       />
-      <div class="w-full my-3 grid grid-flow-col gap-3">
+      <div class="w-full my-3 grid grid-cols-2 lg:grid-cols-4 gap-4">
         @for (player of this.editorDataService.editorData.matchData.players;
         track $index) {
         <image-input
-          class="border"
           [src]="
             editorDataService.editorData.uiConfig.miscImageSrc?.players? editorDataService.editorData.uiConfig.miscImageSrc?.players![$index] || '../../assets/misc/logo.png' : '../../assets/misc/logo.png'
           "

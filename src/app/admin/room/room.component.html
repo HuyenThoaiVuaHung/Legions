@@ -124,19 +124,46 @@
       @if (owner()) {
         <mat-expansion-panel id="bank" [expanded]="isOpen('bank')" (expandedChange)="toggle('bank', $event)">
           <mat-expansion-panel-header class="h-max !py-3">
-        <span class="w-max grid place-items-center pr-6"><mat-icon>inventory_2</mat-icon></span>
-        <span class="flex flex-col"><span class="mat-title-medium">Lưu vào ngân hàng</span><small class="opacity-70">Lưu dữ liệu trận đấu vào ngân hàng của bạn.</small></span>
-      </mat-expansion-panel-header>
-        <div class="flex flex-col gap-1 pt-2">
-          <div class="form-row">
-            <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Bản lưu</mat-label>
-              <mat-select [(ngModel)]="bankItemId"><mat-option value="">Tạo mới</mat-option>@for (item of bank(); track item.id) { <mat-option [value]="item.id">{{ item.name }}</mat-option> }</mat-select>
-            </mat-form-field>
-            @if (!bankItemId) { <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Tên bản lưu (tùy chọn)</mat-label><input matInput [(ngModel)]="bankName" /></mat-form-field> }
-            <button mat-stroked-button (click)="save()"><mat-icon>inventory_2</mat-icon>Lưu</button>
+            <span class="w-max grid place-items-center pr-6"><mat-icon>inventory_2</mat-icon></span>
+            <span class="flex flex-col"><span class="mat-title-medium">Ngân hàng câu hỏi</span><small class="opacity-70">Cập nhật câu hỏi từ bộ câu hỏi hoặc lưu trạng thái trận đấu.</small></span>
+          </mat-expansion-panel-header>
+          <div class="flex flex-col gap-4 pt-2">
+            <div class="flex flex-col gap-2">
+              <strong class="mat-title-small">Cập nhật câu hỏi từ bộ câu hỏi</strong>
+              <small class="opacity-70">Đồng bộ lại câu hỏi và media cho cả 5 vòng mà không mất tên thí sinh, điểm số hay vị trí hiện tại.</small>
+              <div class="form-row">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Bộ câu hỏi nguồn</mat-label>
+                  <mat-select [(ngModel)]="syncBankItemId">
+                    @for (item of bank(); track item.id) {
+                      <mat-option [value]="item.id">
+                        {{ item.name }}{{ item.id === info.sourceBankItemId ? ' (Nguồn phòng)' : '' }}
+                      </mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+                <button mat-stroked-button [disabled]="syncing() || !syncBankItemId" (click)="syncFromBank()">
+                  <mat-icon>sync</mat-icon>
+                  Cập nhật câu hỏi
+                </button>
+              </div>
+              @if (syncing()) {
+                <mat-progress-bar mode="indeterminate" aria-label="Đang cập nhật câu hỏi" />
+              }
+            </div>
+            <mat-divider />
+            <div class="flex flex-col gap-2">
+              <strong class="mat-title-small">Lưu vào ngân hàng</strong>
+              <div class="form-row">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Bản lưu</mat-label>
+                  <mat-select [(ngModel)]="bankItemId"><mat-option value="">Tạo mới</mat-option>@for (item of bank(); track item.id) { <mat-option [value]="item.id">{{ item.name }}</mat-option> }</mat-select>
+                </mat-form-field>
+                @if (!bankItemId) { <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Tên bản lưu (tùy chọn)</mat-label><input matInput [(ngModel)]="bankName" /></mat-form-field> }
+                <button mat-stroked-button (click)="save()"><mat-icon>inventory_2</mat-icon>Lưu</button>
+              </div>
+            </div>
           </div>
-        </div>
-      </mat-expansion-panel>
+        </mat-expansion-panel>
       }
 
       <mat-expansion-panel [expanded]="isOpen('manage')" (expandedChange)="toggle('manage', $event)">
