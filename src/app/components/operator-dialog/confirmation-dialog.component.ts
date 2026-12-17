@@ -4,8 +4,9 @@ import { MAT_DIALOG_DATA, MatDialogClose, MatDialogModule } from '@angular/mater
 
 export interface ConfirmationDialogData {
   title: string;
-  message: string;
-  confirmLabel: string;
+  message?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
 }
 
 /** Reusable Material confirmation for destructive operator/editor actions. */
@@ -16,5 +17,9 @@ export interface ConfirmationDialogData {
   imports: [MatButton, MatDialogClose, MatDialogModule],
 })
 export class ConfirmationDialogComponent {
-  protected readonly data = inject<ConfirmationDialogData>(MAT_DIALOG_DATA);
+  protected readonly data = inject<ConfirmationDialogData>(MAT_DIALOG_DATA, { optional: true }) ?? {
+    title: 'Bạn có chắc không?',
+  };
+  protected readonly confirmLabel = this.data.confirmLabel ?? 'Xác nhận';
+  protected readonly cancelLabel = this.data.cancelLabel ?? 'Huỷ';
 }

@@ -1,6 +1,9 @@
 import { Injectable } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { ConfirmationDialog } from '../components/confirmation-dialog/confirmation-dialog.component';
+import {
+  ConfirmationDialogComponent,
+  ConfirmationDialogData,
+} from '../../components/operator-dialog/confirmation-dialog.component';
 import { lastValueFrom } from 'rxjs';
 import { IQuestion } from '../editor.interfaces';
 import { QuestionDialog } from '../components/question-dialog/question-dialog.component';
@@ -113,14 +116,19 @@ export class DialogService {
     private dialog: MatDialog
   ) { }
   public async openConfirmationDialog(title?: string, description?: string): Promise<boolean> {
-    const dialogRef = this.dialog.open(ConfirmationDialog, {
-      data: {
-        title: title,
-        description: description
-      },
-      width: 'auto',
-    });
-    return lastValueFrom<boolean>(dialogRef.afterClosed());
+    const dialogRef = this.dialog.open<ConfirmationDialogComponent, ConfirmationDialogData, boolean>(
+      ConfirmationDialogComponent,
+      {
+        data: {
+          title: title ?? 'Bạn có chắc không?',
+          message: description,
+          confirmLabel: 'Xác nhận',
+        },
+        width: 'auto',
+      }
+    );
+    const result = await lastValueFrom(dialogRef.afterClosed());
+    return Boolean(result);
   }
   public async openQuestionDialog(question?: IQuestion, valueList?: number[]): Promise<{question: IQuestion; media: File} | undefined> {
     const dialogRef = this.dialog.open(QuestionDialog, {
