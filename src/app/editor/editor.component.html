@@ -18,7 +18,7 @@
         @for (item of menus; track item.nav) { <a mat-button [routerLink]="item.nav" routerLinkActive="!font-bold" [disabled]="!editorDataService.editorData">{{ item.name }}</a> }
       </nav>
     }
-    @if (publishError()) { <p role="alert" class="text-[var(--mat-sys-error)]">{{ publishError() }}</p> }
+    @if (publishError()) { <p role="alert" class="text-error">{{ publishError() }}</p> }
     <router-outlet></router-outlet>
   </div>
 } @else {
@@ -47,7 +47,7 @@
       </h6>
     }
   </div>
-  @if (publishError()) { <p role="alert" class="text-[var(--mat-sys-error)]">{{ publishError() }}</p> }
+  @if (publishError()) { <p role="alert" class="text-error">{{ publishError() }}</p> }
   <nav class="flex flex-wrap gap-2 2xl:hidden" aria-label="Phần thi">
     @for (item of menus; track item.nav) { <a mat-button [routerLink]="item.nav" [disabled]="!editorDataService.editorData">{{ item.name }}</a> }
   </nav>

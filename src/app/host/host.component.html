@@ -55,7 +55,7 @@
           }
         </nav>
         }
-        @if (store.error()) { <small role="alert" class="text-[var(--mat-sys-error)]">{{ store.error() }}</small> }
+        @if (store.error()) { <small role="alert" class="text-error">{{ store.error() }}</small> }
         <router-outlet></router-outlet>
       </div>
   </div>

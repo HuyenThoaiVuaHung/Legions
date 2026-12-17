@@ -107,9 +107,12 @@
       </div>
     </section>
   } @else if (!shareError()) {
-    <p role="status">Đang tải quyền truy cập…</p>
+    <div role="status" class="flex items-center gap-3 mt-4 opacity-70">
+      <mat-spinner [diameter]="20" aria-label="Đang tải quyền truy cập" />
+      <span>Đang tải quyền truy cập…</span>
+    </div>
   }
-  @if (shareError(); as message) { <p role="alert" class="text-[var(--mat-sys-error)]">{{ message }}</p> }
+  @if (shareError(); as message) { <p role="alert" class="text-error">{{ message }}</p> }
 </mat-dialog-content>
 <mat-dialog-actions class="share-actions">
   <button mat-stroked-button [disabled]="!sharingData() || sharing()" (click)="copyShareLink()">

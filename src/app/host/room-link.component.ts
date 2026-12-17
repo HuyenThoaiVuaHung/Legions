@@ -90,7 +90,7 @@ const VIEW_ROUTES: Readonly<Record<string, string>> = {
 
         <div class="w-full md:w-1/2 flex flex-col gap-4 justify-center">
           @if (busy() && (hasToken || view)) {
-            <div class="flex items-center gap-3">
+            <div role="status" class="flex items-center gap-3">
               <mat-spinner [diameter]="28"></mat-spinner>
               <span>Đang kết nối vào phòng {{ code }}...</span>
             </div>
@@ -116,7 +116,7 @@ const VIEW_ROUTES: Readonly<Record<string, string>> = {
           }
 
           @if (error()) {
-            <p role="alert" class="text-red-400 text-sm m-0">{{ error() }}</p>
+            <p role="alert" class="text-error text-sm m-0">{{ error() }}</p>
             @if (hasToken) {
               <div>
                 <button mat-button [disabled]="busy()" (click)="joinWithToken()">Thử lại</button>

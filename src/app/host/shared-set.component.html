@@ -6,7 +6,7 @@
   }
   @if (editor.error() || editor.recoverable() && !editor.active()) {
     <div class="editor-notice">
-      @if (editor.error()) { <span role="alert">{{ editor.error() }}</span> }
+      @if (editor.error()) { <span role="alert" class="text-error">{{ editor.error() }}</span> }
       @if (editor.recoverable() && !editor.active()) {
         <button mat-button [disabled]="!editor.canEdit()" (click)="editor.recover()">Khôi phục thay đổi</button>
       }
@@ -29,7 +29,10 @@
           </app-empty-state>
         }
         @default {
-          <p role="status">Đang mở bộ câu hỏi…</p>
+          <div role="status" class="flex flex-col gap-2 py-2">
+            <mat-progress-bar mode="indeterminate" aria-label="Đang mở bộ câu hỏi" />
+            <span class="opacity-70">Đang mở bộ câu hỏi…</span>
+          </div>
         }
       }
     }

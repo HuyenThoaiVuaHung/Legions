@@ -10,6 +10,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
@@ -53,6 +54,7 @@ const HIDE_GALLERY_KEY = 'legion.offline.hideGallery';
     MatIconModule,
     MatInputModule,
     MatMenuModule,
+    MatProgressBar,
     MatSelectModule,
     MatTableModule,
     MatTooltipModule,

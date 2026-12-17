@@ -97,11 +97,14 @@
     </div>
 
     @if (error()) {
-      <p role="alert" class="text-[var(--mat-sys-error)] !m-0">{{ error() }}</p>
+      <p role="alert" class="text-error !m-0">{{ error() }}</p>
     }
 
     @if (loading()) {
-      <p role="status" class="opacity-70">Đang tải danh sách…</p>
+      <div role="status" class="flex flex-col gap-2 py-2">
+        <mat-progress-bar mode="indeterminate" aria-label="Đang tải danh sách" />
+        <span class="opacity-70">Đang tải danh sách…</span>
+      </div>
     } @else if (filteredItems().length === 0) {
       @if (items().length === 0) {
         <app-empty-state icon="cloud_off" title="Chưa có tệp ngoại tuyến nào"

@@ -3,7 +3,7 @@
   <mat-dialog-content>
     <p class="mat-body-medium opacity-70 !mt-0">Mã này chỉ hiển thị một lần. Hãy lưu ở nơi an toàn.</p>
     <p class="mat-title-large !m-0 break-all select-all"><strong>{{ recoveryCode() }}</strong></p>
-    @if (error()) { <small role="alert" class="block mt-3 text-[var(--mat-sys-error)]">{{ error() }}</small> }
+    @if (error()) { <small role="alert" class="block mt-3 text-error">{{ error() }}</small> }
   </mat-dialog-content>
   <mat-dialog-actions align="end">
     <button mat-button (click)="copy()">{{ copied() ? 'Đã sao chép' : 'Sao chép' }}</button>
@@ -28,7 +28,7 @@
         <input matInput type="password" name="password" [(ngModel)]="password"
                [attr.autocomplete]="mode() === 'login' ? 'current-password' : 'new-password'" required />
       </mat-form-field>
-      @if (error()) { <small role="alert" class="text-[var(--mat-sys-error)]">{{ error() }}</small> }
+      @if (error()) { <small role="alert" class="text-error">{{ error() }}</small> }
     </form>
   </mat-dialog-content>
   <mat-dialog-actions>

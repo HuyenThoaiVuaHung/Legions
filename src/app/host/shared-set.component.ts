@@ -6,6 +6,7 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatToolbarModule } from '@angular/material/toolbar';
@@ -31,7 +32,7 @@ import { firstValueFrom } from 'rxjs';
   selector: 'app-shared-set',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [HostedEditorSession, EditorDataService, EditorMediaService],
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, EmptyStateComponent, MatButtonModule, MatDialogModule, MatDividerModule, MatIconModule, MatMenuModule, MatTabsModule, MatToolbarModule],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, EmptyStateComponent, MatButtonModule, MatDialogModule, MatDividerModule, MatIconModule, MatMenuModule, MatProgressBar, MatTabsModule, MatToolbarModule],
   templateUrl: './shared-set.component.html',
   styleUrl: './shared-set.component.scss',
 })

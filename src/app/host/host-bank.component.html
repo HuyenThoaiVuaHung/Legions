@@ -262,7 +262,10 @@
     } @else if (store.error()) {
       <button mat-stroked-button class="self-start" (click)="store.refresh()">Tải lại</button>
     } @else {
-      <p role="status" class="opacity-70">Đang tải danh sách…</p>
+      <div role="status" class="flex flex-col gap-2 py-2">
+        <mat-progress-bar mode="indeterminate" aria-label="Đang tải danh sách" />
+        <span class="opacity-70">Đang tải danh sách…</span>
+      </div>
     }
   </section>
 </section>

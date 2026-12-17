@@ -10,6 +10,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import { BankAccess, BankLinkAccess, BankMember, BankSharedRole, BankSharing } from '../core/contracts/bank';
@@ -37,6 +38,7 @@ export interface ShareSetDialogData {
     MatIconModule,
     MatInputModule,
     MatMenuModule,
+    MatProgressSpinner,
     MatSelectModule,
   ],
   templateUrl: './share-set-dialog.component.html',
