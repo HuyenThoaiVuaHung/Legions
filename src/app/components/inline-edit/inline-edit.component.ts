@@ -60,7 +60,7 @@ export class InlineEditComponent {
   protected readonly viewTpl = contentChild(InlineViewDirective);
   protected readonly editTpl = contentChild(InlineEditModeDirective);
   protected readonly editing = signal(false);
-  private readonly host = inject(ElementRef<HTMLElement>).nativeElement;
+  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   constructor() {
     afterRenderEffect((onCleanup) => {
