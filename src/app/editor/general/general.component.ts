@@ -12,7 +12,7 @@ import { EditorDataService } from '../services/editor.data.service';
 import { PlayerTableComponent } from '../components/player-table/player-table.component';
 import { MatDividerModule } from '@angular/material/divider';
 import { CommonModule } from '@angular/common';
-import { EditorItemComponent } from '../components/editor-item/editor-item.component';
+import { MenuItemComponent } from '../../components/menu-item/menu-item.component';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { IMiscMedia, Pallette } from '../editor.interfaces';
@@ -38,7 +38,7 @@ import { HostedSettingsDirective } from '../services/hosted-settings.directive';
     MatDividerModule,
     CommonModule,
     MatSelectModule,
-    EditorItemComponent,
+    MenuItemComponent,
     MatIconModule,
     MatProgressSpinnerModule,
     FormsModule

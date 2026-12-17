@@ -1,3 +1,7 @@
-.items-start {
-    align-items: start !important;
+:host {
+  display: block;
+}
+
+.menu-item-actions:empty {
+  display: none;
 }

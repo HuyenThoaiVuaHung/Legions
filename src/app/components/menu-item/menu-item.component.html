@@ -1,24 +1,42 @@
 <div
-  [ngClass]="{
-    'flex-col': orientation() == 'vertical',
-    'justify-between items-center': orientation() == 'horizontal'
-  }"
-  class="mat-elevation-z3 my-3 flex w-full box-border p-3 rounded-lg"
+  class="flex w-full box-border"
+  [class.flex-col]="orientation() === 'vertical'"
+  [class.gap-3]="orientation() === 'vertical'"
+  [class.justify-between]="orientation() === 'horizontal'"
+  [class.items-center]="orientation() === 'horizontal'"
+  [class.gap-4]="orientation() === 'horizontal'"
+  [class.mat-elevation-z3]="appearance() === 'elevated'"
+  [class.my-3]="appearance() === 'elevated'"
+  [class.p-3]="appearance() === 'elevated'"
+  [class.rounded-lg]="appearance() === 'elevated'"
 >
-  <div class="mat-title-medium max-w-sm">
-    <div>{{ title() }}</div>
-    <div class="mat-label-medium">
-      {{ description() }}
-    </div>
+  <div
+    class="flex flex-col gap-0.5"
+    [class.mat-title-medium]="appearance() === 'elevated'"
+    [class.max-w-sm]="appearance() === 'elevated'"
+  >
+    <div [class.mat-title-small]="appearance() === 'plain'">{{ title() }}</div>
+    @if (description()) {
+      <div
+        [class.mat-label-medium]="appearance() === 'elevated'"
+        [class.mat-body-small]="appearance() === 'plain'"
+        [class.opacity-70]="appearance() === 'plain'"
+      >
+        {{ description() }}
+      </div>
+    }
   </div>
 
   <div
-    [ngClass]="{
-      'w-full': orientation() == 'vertical',
-      'w-max flex justify-end flex-wrap max-w-lg': orientation() == 'horizontal'
-    }"
-    class=" gap-3"
-  >
-    <ng-content></ng-content>
-  </div>
+    class="menu-item-actions gap-3"
+    [class.w-full]="orientation() === 'vertical'"
+    [class.flex]="orientation() === 'horizontal'"
+    [class.justify-end]="orientation() === 'horizontal'"
+    [class.items-center]="orientation() === 'horizontal' && appearance() === 'plain'"
+    [class.flex-wrap]="orientation() === 'horizontal'"
+    [class.w-max]="orientation() === 'horizontal' && appearance() === 'elevated'"
+    [class.max-w-lg]="orientation() === 'horizontal' && appearance() === 'elevated'"
+    [class.flex-1]="orientation() === 'horizontal' && appearance() === 'plain'"
+    [class.min-w-0]="orientation() === 'horizontal' && appearance() === 'plain'"
+  ><ng-content /></div>
 </div>
