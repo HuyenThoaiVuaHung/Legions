@@ -5,7 +5,7 @@ import { filter, map } from 'rxjs';
 import { Crumb, NavbarComponent } from '../components/navbar/navbar.component';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
-import { MatCardModule } from '@angular/material/card';
+import { MatListItem, MatListItemIcon, MatListItemTitle, MatNavList } from '@angular/material/list';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -46,11 +46,14 @@ const SECTION_BY_SEGMENT: Record<string, string> = {
     RouterLinkActive,
     RouterOutlet,
     NavbarComponent,
-    MatCardModule,
     MatIcon,
     MatIconButton,
     MatButton,
     MatTooltip,
+    MatNavList,
+    MatListItem,
+    MatListItemIcon,
+    MatListItemTitle,
   ],
 })
 export class AdminComponent {

@@ -13,25 +13,57 @@
 }
 
 <div class="flex-1 min-h-0 px-4 pb-4 box-border grid grid-rows-[minmax(0,1fr)] gap-3 transition-[grid-template-columns] duration-200" [style.grid-template-columns]="menuOpen() ? '14rem minmax(0,1fr)' : '4rem minmax(0,1fr)'">
-  <nav class="side-nav min-h-0" [class.collapsed]="!menuOpen()" aria-label="Menu quản trị">
-    <button mat-icon-button class="side-nav-toggle" (click)="menuOpen.set(!menuOpen())" [matTooltip]="menuOpen() ? 'Thu gọn menu' : 'Mở rộng menu'" [attr.aria-expanded]="menuOpen()">
+  <mat-nav-list class="side-nav min-h-0" [class.collapsed]="!menuOpen()" aria-label="Menu quản trị">
+    <button
+      mat-icon-button
+      type="button"
+      class="side-nav-toggle"
+      (click)="menuOpen.set(!menuOpen())"
+      [matTooltip]="menuOpen() ? 'Thu gọn menu' : 'Mở rộng menu'"
+      [attr.aria-label]="menuOpen() ? 'Thu gọn menu' : 'Mở rộng menu'"
+      [attr.aria-expanded]="menuOpen()">
       <mat-icon>{{ menuOpen() ? 'keyboard_double_arrow_left' : 'keyboard_double_arrow_right' }}</mat-icon>
     </button>
     @for (item of menus(); track item.route) {
-      <a class="side-nav-item" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: item.exact ?? false }" [routerLink]="item.route" [matTooltip]="menuOpen() ? '' : item.label" matTooltipPosition="right">
-        <mat-icon>{{ item.icon }}</mat-icon>
-        <span class="side-nav-label">{{ item.label }}</span>
+      <a
+        mat-list-item
+        [routerLink]="item.route"
+        routerLinkActive
+        #rla="routerLinkActive"
+        [routerLinkActiveOptions]="{ exact: item.exact ?? false }"
+        ariaCurrentWhenActive="page"
+        [activated]="rla.isActive"
+        [matTooltip]="menuOpen() ? '' : item.label"
+        matTooltipPosition="right"
+        [attr.aria-label]="menuOpen() ? null : item.label">
+        <mat-icon matListItemIcon>{{ item.icon }}</mat-icon>
+        <span matListItemTitle>{{ item.label }}</span>
       </a>
     }
-    <button type="button" class="side-nav-item side-nav-action side-nav-score" [class.active]="showingPoints()" (click)="togglePoints()" [matTooltip]="showingPoints() ? 'Đang chiếu bảng điểm, bấm để dừng' : 'Chiếu bảng điểm'" matTooltipPosition="right">
-      <mat-icon>scoreboard</mat-icon>
-      <span class="side-nav-label">{{ showingPoints() ? 'Đang chiếu' : 'Điểm số' }}</span>
+    <button
+      type="button"
+      mat-list-item
+      class="side-nav-score"
+      [activated]="showingPoints()"
+      [attr.aria-pressed]="showingPoints()"
+      (click)="togglePoints()"
+      [matTooltip]="showingPoints() ? 'Đang chiếu bảng điểm, bấm để dừng' : 'Chiếu bảng điểm'"
+      matTooltipPosition="right"
+      [attr.aria-label]="menuOpen() ? null : (showingPoints() ? 'Đang chiếu' : 'Điểm số')">
+      <mat-icon matListItemIcon>scoreboard</mat-icon>
+      <span matListItemTitle>{{ showingPoints() ? 'Đang chiếu' : 'Điểm số' }}</span>
     </button>
-    <button type="button" class="side-nav-item side-nav-action" (click)="leave()" [matTooltip]="menuOpen() ? '' : leaveLabel()" matTooltipPosition="right">
-      <mat-icon>{{ leaveIcon() }}</mat-icon>
-      <span class="side-nav-label">{{ leaveLabel() }}</span>
+    <button
+      type="button"
+      mat-list-item
+      (click)="leave()"
+      [matTooltip]="menuOpen() ? '' : leaveLabel()"
+      matTooltipPosition="right"
+      [attr.aria-label]="menuOpen() ? null : leaveLabel()">
+      <mat-icon matListItemIcon>{{ leaveIcon() }}</mat-icon>
+      <span matListItemTitle>{{ leaveLabel() }}</span>
     </button>
-  </nav>
+  </mat-nav-list>
 
   <div class="admin-outlet min-w-0 min-h-0 overflow-auto">
     <router-outlet></router-outlet>
