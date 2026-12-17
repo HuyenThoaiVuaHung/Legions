@@ -1,6 +1,6 @@
-@if (hosted) {
+@if (hosted()) {
   <div class="flex flex-col gap-5 pb-6">
-    @if (!draftList) {
+    @if (!draftList()) {
       <header class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <a mat-button routerLink="/host/drafts"><mat-icon>arrow_back</mat-icon>Tệp ngoại tuyến</a>
@@ -23,7 +23,7 @@
   </div>
 } @else {
 <div class="w-full h-screen box-border flex flex-col">
-  <app-navbar [trail]="trail">
+  <app-navbar [trail]="trail()">
     <ng-container navbarRibbon>
       <mat-toolbar class="editor-menubar" role="menubar" aria-label="Thanh công cụ">
         <button mat-button [matMenuTriggerFor]="localFileMenu">Tệp</button>
@@ -63,7 +63,7 @@
             <a
               routerLinkActive
               #rla="routerLinkActive"
-              [disabled]="rla.isActive || !this.editorDataService.editorData"
+              [disabled]="rla.isActive || !editorDataService.editorData"
               [routerLink]="item.nav"
               class="w-full !justify-start"
               mat-stroked-button
@@ -81,7 +81,7 @@
             </h6>
             <mat-card appearance="outlined">
               <mat-card-content>
-              {{this.editorStatusNameMap[editorDataService.editorStatus]}}
+              {{ editorStatusNameMap[editorDataService.editorStatus] }}
               </mat-card-content>
             </mat-card>
           </div>
@@ -104,7 +104,7 @@
   <button mat-menu-item [disabled]="!editorDataService.editorData" [matMenuTriggerFor]="localExportMenu"><mat-icon>download</mat-icon>Tải xuống</button>
 </mat-menu>
 <mat-menu #localOpenMenu="matMenu">
-  <a mat-menu-item [routerLink]="editorBase"><mat-icon>cloud_off</mat-icon>Danh sách tệp ngoại tuyến</a>
+  <a mat-menu-item [routerLink]="editorBase()"><mat-icon>cloud_off</mat-icon>Danh sách tệp ngoại tuyến</a>
   <mat-divider />
   <button mat-menu-item (click)="importFile('legion')"><mat-icon>folder_zip</mat-icon>Tệp .legion (.legion, .lg)</button>
   <button mat-menu-item (click)="importFile('excel')"><mat-icon>table_view</mat-icon>Bảng tính Excel (.xlsx)</button>
@@ -114,6 +114,6 @@
   <button mat-menu-item [disabled]="!editorDataService.editorData" (click)="fileHandler.downloadExcelData(editorDataService.editorData!.uid)"><mat-icon>table_view</mat-icon>Bảng tính Excel (.xlsx)</button>
 </mat-menu>
 <mat-menu #localMatchMenu="matMenu">
-  <a mat-menu-item [routerLink]="editorBase"><mat-icon>cloud_off</mat-icon>Danh sách tệp ngoại tuyến</a>
+  <a mat-menu-item [routerLink]="editorBase()"><mat-icon>cloud_off</mat-icon>Danh sách tệp ngoại tuyến</a>
   <button mat-menu-item [disabled]="!editorDataService.editorData" (click)="editorDataService.unloadEditorData()"><mat-icon>close</mat-icon>Ngưng chỉnh sửa</button>
 </mat-menu>

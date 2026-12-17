@@ -88,23 +88,6 @@
           "options": {
             "buildTarget": "Legion:build"
           }
-        },
-        "test": {
-          "builder": "@angular/build:karma",
-          "options": {
-            "polyfills": ["zone.js", "zone.js/testing"],
-            "tsConfig": "tsconfig.spec.json",
-            "karmaConfig": "karma.conf.js",
-            "inlineStyleLanguage": "scss",
-            "assets": ["src/legion.ico", "src/assets"],
-            "styles": ["src/tailwind.css", "src/styles.scss"],
-            "allowedCommonJsDependencies": [
-              "jszip",
-              "debug",
-              "crypto-js/sha256.js",
-              "crypto-js/enc-base64.js"
-            ]
-          }
         }
       }
     }

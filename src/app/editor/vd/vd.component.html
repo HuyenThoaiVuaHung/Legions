@@ -1,15 +1,33 @@
-@if (editorDataService.editorData) {
+@if (editorData; as data) {
 <div class="mb-3 flex flex-wrap items-center gap-3">
   <span class="mat-label-large opacity-75">Thí sinh số</span>
-  @for (playerIndex of [0,1,2,3]; track playerIndex) {
-  <button
-    mat-stroked-button
-    [disabled]="this.selectedPlayerIndex == playerIndex"
-    (click)="this.selectedPlayerIndex = playerIndex"
-  >
-    {{ playerIndex + 1 }}
-  </button>
+  @for (playerIndex of [0, 1, 2, 3]; track playerIndex) {
+    @let pPeers = presence?.peersForSubTab('vd', 'p-' + playerIndex) ?? [];
+    <button
+      mat-stroked-button
+      [disabled]="selectedPlayerIndex() === playerIndex"
+      (click)="selectPlayer(playerIndex)"
+    >
+      <span class="inline-flex items-center gap-1.5">
+        <span>{{ playerIndex + 1 }}</span>
+        @if (pPeers.length) {
+          <span class="inline-flex items-center -space-x-1" aria-hidden="true">
+            @for (peer of pPeers.slice(0, 3); track peer.tabId) {
+              <span
+                class="w-2 h-2 rounded-full ring-1 ring-[var(--mat-sys-surface)]"
+                [style.background-color]="collabColor(peer.colorIndex).bg"
+              ></span>
+            }
+          </span>
+        }
+      </span>
+    </button>
   }
 </div>
-<question-table mediaPlacement="inline" context="vd" (questionsChangeEvent)="editorDataService.saveCurrentEditorData()" [questions]="editorDataService.editorData.questionBank.vd.questions[selectedPlayerIndex]"></question-table>
+<question-table
+  mediaPlacement="inline"
+  context="vd"
+  (questionsChangeEvent)="editorDataService.saveCurrentEditorData()"
+  [questions]="data.questionBank.vd.questions[selectedPlayerIndex()]"
+></question-table>
 }

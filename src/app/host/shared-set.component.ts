@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, TemplateRef, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, TemplateRef, effect, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Location } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
@@ -10,10 +11,11 @@ import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatToolbarModule } from '@angular/material/toolbar';
-import { ActivatedRoute, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { EditorDataService } from '../editor/services/editor.data.service';
 import { EditorMediaService } from '../editor/services/editor.media.service';
 import { BankApiService } from './bank-api.service';
+import { CollabPresenceService } from './collab-presence.service';
 import { HostedEditorSession } from './hosted-editor-session';
 import { HostStore } from './host.store';
 import { ApiService } from '../core/services/api.service';
@@ -25,19 +27,23 @@ import { ShareSetDialogComponent, ShareSetDialogData } from './share-set-dialog.
 import { NetworkService } from '../core/services/network.service';
 import { SessionService } from '../core/services/session.service';
 import { STORAGE_KEYS } from '../core/constants';
+import { COLLAB_SECTIONS, CollabSection } from '../core/contracts/bank';
 import { parseExcelToEditorData } from '../editor/services/excel-editor.util';
-import { firstValueFrom } from 'rxjs';
+import { collabColor } from './collab-colors';
+import { CollabPresenceBarComponent } from './collab-presence-bar/collab-presence-bar.component';
+import { filter, firstValueFrom } from 'rxjs';
 
 @Component({
   selector: 'app-shared-set',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [HostedEditorSession, EditorDataService, EditorMediaService],
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, EmptyStateComponent, MatButtonModule, MatDialogModule, MatDividerModule, MatIconModule, MatMenuModule, MatProgressBar, MatTabsModule, MatToolbarModule],
+  providers: [CollabPresenceService, HostedEditorSession, EditorDataService, EditorMediaService],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, CollabPresenceBarComponent, EmptyStateComponent, MatButtonModule, MatDialogModule, MatDividerModule, MatIconModule, MatMenuModule, MatProgressBar, MatTabsModule, MatToolbarModule],
   templateUrl: './shared-set.component.html',
   styleUrl: './shared-set.component.scss',
 })
 export class SharedSetComponent implements OnInit, OnDestroy {
   protected readonly editor = inject(HostedEditorSession);
+  protected readonly presence = inject(CollabPresenceService);
   private readonly host = inject(HostStore);
   protected readonly hostBusy = this.host.busy;
   private readonly api = inject(BankApiService);
@@ -50,16 +56,20 @@ export class SharedSetComponent implements OnInit, OnDestroy {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly ribbon = inject(HostRibbon);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly actions = viewChild<TemplateRef<unknown>>('ribbonActions');
   private readonly tools = viewChild<TemplateRef<unknown>>('ribbonTools');
 
+  protected readonly collabColor = collabColor;
   protected readonly accountName = signal('');
   protected readonly entryState = signal<'opening' | 'signIn' | 'denied'>('opening');
   protected readonly fileBusy = signal(false);
   private entering = false;
   private destroyed = false;
+  private lastJumpNonce = 0;
+  private lastNotifId = '';
 
-  protected readonly sections = [
+  protected readonly sections: readonly { path: CollabSection; label: string }[] = [
     { path: 'general', label: 'Cài đặt chung' },
     { path: 'kd', label: 'Khởi động' },
     { path: 'vcnv', label: 'Vượt chướng ngại vật' },
@@ -75,11 +85,89 @@ export class SharedSetComponent implements OnInit, OnDestroy {
       this.ribbon.tools.set(this.tools() ?? null);
       this.ribbon.title.set(set?.item.name ?? '');
       this.ribbon.onRename.set(set?.item.access === 'owner' ? (name) => this.renameInline(name) : null);
-      this.ribbon.status.set(!set ? '' : !this.editor.online() ? 'Mất kết nối' : this.editor.saving() ? 'Đang lưu' : 'Đã đồng bộ');
+      this.ribbon.status.set(
+        !set
+          ? ''
+          : !this.editor.online()
+            ? 'Mất kết nối'
+            : !this.editor.synced()
+              ? 'Đang đồng bộ'
+              : this.editor.saving()
+                ? 'Đang lưu'
+                : 'Đã đồng bộ',
+      );
     });
+
+    effect(() => {
+      const jump = this.presence.jumpRequest();
+      if (!jump || jump.nonce === this.lastJumpNonce) return;
+      this.lastJumpNonce = jump.nonce;
+      const anchorId = jump.anchorId;
+      const colorIndex = jump.colorIndex;
+      const scrollAfterFrame = (): void => {
+        if (!anchorId) return;
+        requestAnimationFrame(() => {
+          if (!this.presence.scrollToAnchor(anchorId, colorIndex)) {
+            setTimeout(() => { this.presence.scrollToAnchor(anchorId, colorIndex); }, 120);
+          }
+        });
+      };
+      if (this.currentSection() !== jump.route) {
+        void this.router.navigate([jump.route], { relativeTo: this.route }).then(() => {
+          scrollAfterFrame();
+        });
+      } else {
+        scrollAfterFrame();
+      }
+    });
+
+    effect(() => {
+      const notif = this.presence.notification();
+      if (!notif || notif.id === this.lastNotifId) return;
+      this.lastNotifId = notif.id;
+      const ref = this.snackBar.open(
+        notif.message,
+        notif.anchorId ? 'Đi tới' : undefined,
+        { duration: 3200 },
+      );
+      if (notif.anchorId) {
+        ref.onAction().subscribe(() => {
+          this.presence.jumpTo({
+            route: notif.route,
+            subTab: notif.subTab,
+            anchorId: notif.anchorId,
+            colorIndex: notif.colorIndex,
+          });
+        });
+      }
+    });
+
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        this.presence.setRoute(this.currentSection());
+      });
   }
 
-  ngOnInit(): void { void this.openEditor(); }
+  private currentSection(): CollabSection {
+    const childPath = this.route.firstChild?.snapshot.url[0]?.path;
+    if (childPath && (COLLAB_SECTIONS as readonly string[]).includes(childPath)) {
+      return childPath as CollabSection;
+    }
+    const urlPath = this.router.url.split('?')[0].split('#')[0].split('/').filter(Boolean).pop();
+    if (urlPath && (COLLAB_SECTIONS as readonly string[]).includes(urlPath)) {
+      return urlPath as CollabSection;
+    }
+    return 'general';
+  }
+
+  ngOnInit(): void {
+    this.presence.setRoute(this.currentSection());
+    void this.openEditor();
+  }
 
   protected async openEditor(changeAccount = false): Promise<void> {
     if (this.entering || this.destroyed) return;
@@ -117,12 +205,13 @@ export class SharedSetComponent implements OnInit, OnDestroy {
       }
       this.accountName.set(account.username);
       if (this.destroyed) return;
-      await this.editor.open(id, account.accountId);
+      await this.editor.open(id, account.accountId, account.username);
       if (!this.editor.set()) {
         this.editor.error.set('');
         this.entryState.set('denied');
         return;
       }
+      this.presence.setRoute(this.currentSection());
       const openShare = route.queryParamMap.has('share');
       if (fromShare || openShare) {
         await this.router.navigate([], {

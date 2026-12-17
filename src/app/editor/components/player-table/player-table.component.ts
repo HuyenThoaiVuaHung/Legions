@@ -17,11 +17,16 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { IPlayer } from '../../editor.interfaces';
 import { EditorDataService } from '../../services/editor.data.service';
+import { HostedEditorSession } from '../../../host/hosted-editor-session';
+import { CollabAnchorDirective } from '../../../host/collab-anchor.directive';
+import { CollabTextFieldComponent } from '../../../host/collab-text-field/collab-text-field.component';
 
 @Component({
   selector: 'player-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CollabAnchorDirective,
+    CollabTextFieldComponent,
     CdkDropList,
     CdkDrag,
     InlineEditComponent,
@@ -38,10 +43,25 @@ import { EditorDataService } from '../../services/editor.data.service';
 })
 export class PlayerTableComponent {
   private readonly editorDataService = inject(EditorDataService);
+  protected readonly hosted = inject(HostedEditorSession, { optional: true });
 
   readonly players = input.required<IPlayer[]>();
   readonly editable = input(true);
   readonly playersChangeEvent = output<IPlayer[]>();
+
+  protected get playerRows(): IPlayer[] {
+    this.hosted?.docVersion();
+    return this.players();
+  }
+
+  protected onOfflineNameChange(player: IPlayer, value: string): void {
+    if (this.hosted) return;
+    player.name = value;
+  }
+
+  protected onOfflineCommit(): void {
+    if (!this.hosted) this.save();
+  }
 
   save(): void {
     this.editorDataService.saveCurrentEditorData();

@@ -1,11 +1,10 @@
 import { O24ControlType, IEditorData, Pallette, IQuestionBank, IQuestion, MatchPosition, MatchVersion, QuestionType, IKdQuestionData } from '../editor.interfaces';
-import { effect, inject, Injectable } from '@angular/core';
+import { inject, Injectable, signal } from '@angular/core';
 
 import { FsService } from './fs.service';
 import { DialogService } from './dialog.service';
 import { EditorStatus } from './enums/editor.enum';
 import { EditorMediaService } from './editor.media.service';
-import { MatSelectChange } from '@angular/material/select';
 import { HostedEditorSession } from '../../host/hosted-editor-session';
 
 /** Fields that only exist at runtime (blob URLs) and never belong in a saved file. */
@@ -30,11 +29,19 @@ export class EditorDataService {
    * The working editor data.
    * Default value is undefined.
    */
-  private localData?: IEditorData;
-  public get editorData(): IEditorData | undefined { return this.hosted ? this.hosted.data : this.localData; }
+  private readonly localData = signal<IEditorData | undefined>(undefined);
+  private readonly localVersion = signal(0);
+  public get editorData(): IEditorData | undefined {
+    if (this.hosted) return this.hosted.data;
+    this.localVersion();
+    return this.localData();
+  }
   public set editorData(value: IEditorData | undefined) {
     if (this.hosted) this.hosted.data = value;
-    else this.localData = value;
+    else {
+      this.localData.set(value);
+      this.localVersion.update((v) => v + 1);
+    }
   }
   /**
    * The status of the editor.
@@ -47,7 +54,13 @@ export class EditorDataService {
    * - WORKING: The editor is working.
    * Default value is UNLOADED.
    */
-  public editorStatus: EditorStatus = EditorStatus.UNLOADED;
+  private readonly statusSignal = signal<EditorStatus>(EditorStatus.UNLOADED);
+  public get editorStatus(): EditorStatus {
+    return this.statusSignal();
+  }
+  public set editorStatus(value: EditorStatus) {
+    this.statusSignal.set(value);
+  }
   /**
    * The available editor data uids.
    * Default value is an empty array.
@@ -170,6 +183,7 @@ export class EditorDataService {
       this.saveCurrentEditorData();
     } else {
       this.editorData.matchData.matchVersion = snapshot;
+      this.localVersion.update((v) => v + 1);
     }
   }
   /**
@@ -221,9 +235,10 @@ export class EditorDataService {
    * Save the current editor data to local storage with debouncing.
    */
   public saveCurrentEditorData() {
-    if (this.hosted) { void this.hosted.save(); return; }
+    if (this.hosted) return;
     //implement debouncing
     if (this.editorData) {
+      this.localVersion.update((v) => v + 1);
       clearInterval(this.ioWorker);
       this.editorStatus = EditorStatus.WORKING;
       this.ioWorker = setTimeout(async () => {
@@ -238,6 +253,7 @@ export class EditorDataService {
     }
   }
   public async flushCurrentEditorData(): Promise<void> {
+    if (this.hosted) return;
     clearTimeout(this.ioWorker);
     if (this.editorData) {
       this.editorData.dateModified = Date.now();

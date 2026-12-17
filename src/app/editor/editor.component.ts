@@ -1,6 +1,8 @@
 import { Location } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, NavigationEnd, Router, RouterModule } from '@angular/router';
+import { filter } from 'rxjs';
 import { EditorDataService } from './services/editor.data.service';
 import { IEditorData } from './editor.interfaces';
 import { MatButtonModule } from '@angular/material/button';
@@ -22,7 +24,7 @@ import { LocalBankPublisher } from '../host/local-bank-publisher.service';
 
 @Component({
   selector: 'app-editor',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterModule,
     MatCardModule,
@@ -43,11 +45,29 @@ import { LocalBankPublisher } from '../host/local-bank-publisher.service';
 export class EditorComponent implements OnInit {
   private readonly publisher = inject(LocalBankPublisher);
   private readonly location = inject(Location);
+  readonly editorData = input<IEditorData | undefined>(undefined);
+  readonly editorDataService = inject(EditorDataService);
+  readonly router = inject(Router);
+  readonly fileHandler = inject(FileHandlerService);
+  readonly route = inject(ActivatedRoute);
+  private readonly session = inject(SessionService);
+
+  private readonly url = signal(this.router.url);
+
   protected readonly publishing = signal(false);
   protected readonly publishError = signal('');
-  protected get hosted(): boolean { return this.router.url.startsWith('/host/drafts'); }
-  protected get draftList(): boolean { return this.router.url.split(/[?#]/)[0].replace(/\/$/, '') === '/host/drafts'; }
-  protected get editorBase(): string { return this.hosted ? '/host/drafts' : '/editor'; }
+  protected readonly hosted = computed(() => this.url().startsWith('/host/drafts'));
+  protected readonly draftList = computed(() => this.url().split(/[?#]/)[0].replace(/\/$/, '') === '/host/drafts');
+  protected readonly editorBase = computed(() => (this.hosted() ? '/host/drafts' : '/editor'));
+
+  constructor() {
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.url.set(this.router.url));
+  }
   protected async publish(): Promise<void> {
     const data = this.editorDataService.editorData;
     if (!data || this.publishing()) return;
@@ -70,7 +90,7 @@ export class EditorComponent implements OnInit {
           ? await this.fileHandler.loadEditorData(file)
           : await this.fileHandler.loadExcelData(file);
         await this.editorDataService.setEditorData(await this.editorDataService.loadLocalEditorData(uid));
-        await this.router.navigate([`${this.editorBase}/general`]);
+        await this.router.navigate([`${this.editorBase()}/general`]);
       } catch (err) {
         this.publishError.set(err instanceof Error ? err.message : 'Không thể nhập tệp.');
       }
@@ -83,25 +103,19 @@ export class EditorComponent implements OnInit {
       const data = this.editorDataService.provideNewEditorData();
       await this.editorDataService.saveLocalEditorData(data);
       const url = this.location.prepareExternalUrl(
-        this.router.serializeUrl(this.router.createUrlTree([`${this.editorBase}/general`], { queryParams: { uid: data.uid } })),
+        this.router.serializeUrl(this.router.createUrlTree([`${this.editorBase()}/general`], { queryParams: { uid: data.uid } })),
       );
       if (tab && !tab.closed) {
         tab.opener = null;
         tab.location.href = url;
       } else {
         await this.editorDataService.setEditorData(data);
-        await this.router.navigate([`${this.editorBase}/general`]);
+        await this.router.navigate([`${this.editorBase()}/general`]);
       }
     } catch {
       tab?.close();
     }
   }
-  readonly editorData = input<IEditorData | undefined>(undefined);
-  readonly editorDataService = inject(EditorDataService);
-  readonly router = inject(Router);
-  readonly fileHandler = inject(FileHandlerService);
-  readonly route = inject(ActivatedRoute);
-  private readonly session = inject(SessionService);
   readonly menus: Array<{ name: string, icon: string, nav: string }> = [
     { name: 'Cài đặt chung', icon: 'settings', nav: 'general' },
     { name: 'Khởi động', icon: 'grass', nav: 'kd' },
@@ -119,19 +133,20 @@ export class EditorComponent implements OnInit {
       if (this.editorDataService.availableEditorDataUids.includes(uid))
         this.editorDataService.editorData = await this.editorDataService.loadLocalEditorData(uid);
       else {
-        this.router.navigate([this.editorBase]);
+        await this.router.navigate([this.editorBase()]);
         return;
       }
     }
   }
-  get trail(): Crumb[] {
-    const root: Crumb[] = this.session.role() === Role.Admin ? [{ label: 'Quản trị', link: this.session.base() + '/admin' }] : [];
-    return this.section ? [...root, { label: 'Editor', link: '/editor' }, { label: this.section }] : [...root, { label: 'Editor' }];
-  }
-  get section(): string | undefined {
-    const segs = this.router.url.split(/[?#]/)[0].split('/').filter(Boolean);
+  readonly section = computed<string | undefined>(() => {
+    const segs = this.url().split(/[?#]/)[0].split('/').filter(Boolean);
     return segs.length > 1 ? this.routeNameMap[segs[segs.length - 1]] : undefined;
-  }
+  });
+  readonly trail = computed<Crumb[]>(() => {
+    const root: Crumb[] = this.session.role() === Role.Admin ? [{ label: 'Quản trị', link: this.session.base() + '/admin' }] : [];
+    const current = this.section();
+    return current ? [...root, { label: 'Editor', link: '/editor' }, { label: current }] : [...root, { label: 'Editor' }];
+  });
   public readonly routeNameMap: { [key: string]: string } = {
     general: 'Cài đặt chung',
     kd: 'Khởi động',

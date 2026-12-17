@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -15,7 +16,8 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { Router, RouterLink } from '@angular/router';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { filter } from 'rxjs';
 import { EmptyStateComponent } from '../../components/empty-state/empty-state.component';
 import { HostStore } from '../../host/host.store';
 import { LocalBankPublisher } from '../../host/local-bank-publisher.service';
@@ -40,7 +42,7 @@ const HIDE_GALLERY_KEY = 'legion.offline.hideGallery';
 
 @Component({
   selector: 'app-dashboard',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
     RouterLink,
@@ -86,9 +88,9 @@ export class EditorDashboardComponent implements OnInit {
     localStorage.setItem(HIDE_GALLERY_KEY, '1');
   }
 
-  protected get hosted(): boolean {
-    return this.router.url.startsWith('/host/drafts');
-  }
+  private readonly url = signal(this.router.url);
+
+  protected readonly hosted = computed(() => this.url().startsWith('/host/drafts'));
 
   protected readonly filteredItems = computed<OfflineFileItem[]>(() => {
     const q = this.query().trim().toLowerCase();
@@ -103,7 +105,14 @@ export class EditorDashboardComponent implements OnInit {
   constructor(
     public editorDataService: EditorDataService,
     private fileHandler: FileHandlerService,
-  ) {}
+  ) {
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.url.set(this.router.url));
+  }
 
   ngOnInit(): void {
     void this.loadItems();
@@ -164,7 +173,7 @@ export class EditorDashboardComponent implements OnInit {
 
   protected async openItem(item: OfflineFileItem): Promise<void> {
     await this.editorDataService.setEditorData(item.data);
-    await this.router.navigate([this.hosted ? '/host/drafts/general' : '/editor/general']);
+    await this.router.navigate([this.hosted() ? '/host/drafts/general' : '/editor/general']);
   }
 
   protected async publishItem(item: OfflineFileItem): Promise<void> {
@@ -200,7 +209,7 @@ export class EditorDashboardComponent implements OnInit {
   public async createNewEditorData(): Promise<void> {
     const data = this.editorDataService.provideNewEditorData();
     await this.editorDataService.setEditorData(data);
-    await this.router.navigate([this.hosted ? '/host/drafts/general' : '/editor/general']);
+    await this.router.navigate([this.hosted() ? '/host/drafts/general' : '/editor/general']);
   }
 
   public uploadEditorDataFile(): void {
@@ -210,7 +219,7 @@ export class EditorDashboardComponent implements OnInit {
       try {
         const uid = await this.fileHandler.loadEditorData(file);
         await this.editorDataService.setEditorData(await this.editorDataService.loadLocalEditorData(uid));
-        await this.router.navigate([this.hosted ? '/host/drafts/general' : '/editor/general']);
+        await this.router.navigate([this.hosted() ? '/host/drafts/general' : '/editor/general']);
       } catch (err) {
         this.error.set(err instanceof Error ? err.message : 'Không thể nhập tệp .legion.');
       } finally {
@@ -226,7 +235,7 @@ export class EditorDashboardComponent implements OnInit {
       try {
         const uid = await this.fileHandler.loadExcelData(file);
         await this.editorDataService.setEditorData(await this.editorDataService.loadLocalEditorData(uid));
-        await this.router.navigate([this.hosted ? '/host/drafts/general' : '/editor/general']);
+        await this.router.navigate([this.hosted() ? '/host/drafts/general' : '/editor/general']);
       } catch (err) {
         this.error.set(err instanceof Error ? err.message : 'Không thể nhập tệp Excel.');
       } finally {

@@ -1,162 +1,295 @@
-import { Injectable, inject, signal } from '@angular/core';
-import { EditingLease, QuestionFields, QuestionSet, SetSettings } from '../core/contracts/bank';
-import { NetworkService } from '../core/services/network.service';
-import { IEditorData, IQuestion, MatchPosition, O24ControlType, QuestionType } from '../editor/editor.interfaces';
+import { inject, Injectable, signal } from '@angular/core';
+import * as Y from 'yjs';
+import {
+  BankActivityKind, BankQuestion, CollabSection, MATCH_VERSIONS, MatchVersion, QuestionSet, SetSettings,
+} from '../core/contracts/bank';
+import { BankSocketHandle, NetworkService } from '../core/services/network.service';
+import {
+  IEditorData, IMiscMedia, IQuestion, MatchPosition, O24ControlType, Pallette, QuestionType,
+} from '../editor/editor.interfaces';
 import { BankApiService } from './bank-api.service';
+import { CollabPresenceService } from './collab-presence.service';
+
+export type { CollabJumpTarget, CollabNotification } from './collab-presence.service';
+
+const LOCAL_ORIGIN = Symbol('legion-local');
+const REMOTE_ORIGIN = Symbol('legion-remote');
+const TICKET_REFRESH_MS = 20 * 60 * 1000;
+type MediaUrlFn = (kind: string, name?: string) => string | undefined;
+
+const isMatchVersion = (v: unknown): v is MatchVersion =>
+  typeof v === 'number' && (MATCH_VERSIONS as readonly number[]).includes(v);
+const readText = (val: unknown, fallback = ''): string =>
+  val instanceof Y.Text ? val.toString() : typeof val === 'string' ? val : fallback;
+const readStringArray = (val: unknown, length: number): string[] =>
+  Array.from({ length }, (_, i) => {
+    const entry = val instanceof Y.Array && i < val.length ? val.get(i) : '';
+    return typeof entry === 'string' ? entry : '';
+  });
+const blankQuestion = (key: string): IQuestion => ({
+  question: '', answer: '', type: key === 'tt' ? QuestionType.IMAGE : QuestionType.TEXT, value: key === 'tt' ? 40 : 10,
+});
+const toQuestion = (row: BankQuestion): IQuestion => ({
+  bankId: row.id, question: row.question, answer: row.answer, type: row.type, value: row.value,
+  mediaSrcName: row.mediaSrcName, secondaryMediaSrcName: row.secondaryMediaSrcName,
+});
+
+function poolToRoute(pool: string): { route: CollabSection; subTab?: string } {
+  if (pool === 'kd-multi') return { route: 'kd', subTab: 'multi' };
+  if (pool.startsWith('kd-single-')) return { route: 'kd', subTab: 'single-' + pool.slice(10) };
+  if (pool === 'vcnv' || pool === 'tt' || pool === 'chp') return { route: pool };
+  if (pool.startsWith('vd-')) return { route: 'vd', subTab: 'p-' + pool.slice(3) };
+  return { route: 'general' };
+}
+
+function listPools(data: IEditorData): [string, IQuestion[]][] {
+  const bank = data.questionBank;
+  const kd = bank.kd.o24Questions;
+  const result: [string, IQuestion[]][] = [
+    ['vcnv', bank.vcnv.questions], ['tt', bank.tt.questions], ['chp', bank.chp.questions],
+  ];
+  if (kd) result.push(['kd-multi', kd[O24ControlType.MULTIPLAYER]]);
+  (kd?.singleplayer ?? bank.kd.o23Questions ?? []).forEach((p, i) => result.push(['kd-single-' + i, p]));
+  bank.vd.questions.forEach((p, i) => result.push(['vd-' + i, p]));
+  return result;
+}
+
+function applyMediaUrls(data: IEditorData, mediaUrl: MediaUrlFn): void {
+  for (const [pool, questions] of listPools(data)) {
+    const kind = pool.split('-')[0];
+    for (const q of questions) {
+      q.mediaSrc = mediaUrl(kind, q.mediaSrcName);
+      q.secondaryMediaSrc = mediaUrl(kind, q.secondaryMediaSrcName);
+    }
+  }
+  data.questionBank.vcnv.cnvMediaSrcs = data.questionBank.vcnv.cnvMediaSrcNames
+    .map((n) => mediaUrl('vcnv', n))
+    .filter((u): u is string => Boolean(u));
+  const miscNames = data.uiConfig.miscImageSrcNames;
+  const miscSrc: IMiscMedia = {};
+  for (const [k, v] of Object.entries(miscNames)) {
+    if (k !== 'players' && typeof v === 'string' && v) miscSrc[k] = mediaUrl('misc', v);
+  }
+  if (Array.isArray(miscNames.players)) {
+    miscSrc.players = Array.from({ length: 4 }, (_, i) => mediaUrl('misc', miscNames.players![i]) ?? '');
+  }
+  data.uiConfig.miscImageSrc = miscSrc;
+}
+
+function buildEditorData(
+  id: string,
+  updatedAt: number,
+  settings: SetSettings,
+  poolOf: (key: string, minimum?: number) => IQuestion[],
+  mediaUrl: MediaUrlFn,
+  target?: IEditorData,
+): IEditorData {
+  const d: IEditorData = target ?? {
+    uid: id,
+    dateModified: updatedAt,
+    matchData: { matchName: '', matchVersion: settings.matchVersion, matchPos: MatchPosition.IDLE, players: [] },
+    uiConfig: { darkMode: true, pallette: Pallette.ROSE, miscImageSrcNames: {} },
+    questionBank: {
+      kd: {}, vcnv: { cnv: '', cnvMediaSrcNames: [], questions: [] },
+      tt: { questions: [] }, vd: { questions: [] }, chp: { questions: [] },
+    },
+  };
+  const obstacleImages = Array.from({ length: 5 }, (_, i) => settings.obstacleImages[i] ?? '');
+  d.dateModified = updatedAt;
+  d.matchData.matchName = settings.matchName;
+  d.matchData.matchVersion = settings.matchVersion;
+  while (d.matchData.players.length < 4) d.matchData.players.push({ name: '', score: 0, isReady: false });
+  for (let i = 0; i < 4; i++) d.matchData.players[i].name = settings.players[i] ?? '';
+
+  d.uiConfig.darkMode = settings.uiConfig.darkMode;
+  d.uiConfig.pallette = settings.uiConfig.pallette as Pallette;
+  d.uiConfig.miscImageSrcNames = structuredClone(settings.uiConfig.miscImageSrcNames ?? {}) as IMiscMedia;
+
+  d.questionBank.kd = settings.matchVersion === 23
+    ? { o23Questions: [0, 1, 2].map((i) => poolOf('kd-single-' + i)) }
+    : { o24Questions: { multiplayer: poolOf('kd-multi'), singleplayer: [0, 1, 2, 3].map((i) => poolOf('kd-single-' + i)) } };
+  d.questionBank.vcnv.cnv = settings.obstacle;
+  d.questionBank.vcnv.cnvMediaSrcNames.splice(0, d.questionBank.vcnv.cnvMediaSrcNames.length, ...obstacleImages);
+  d.questionBank.vcnv.questions = poolOf('vcnv', 5);
+  d.questionBank.tt.questions = poolOf('tt', 4);
+  d.questionBank.vd.questions = [0, 1, 2, 3].map((i) => poolOf('vd-' + i));
+  d.questionBank.chp.questions = poolOf('chp');
+  applyMediaUrls(d, mediaUrl);
+  return d;
+}
+
+/** Apply a minimal UTF-16 prefix/suffix diff to a Y.Text without replacing unchanged characters. */
+export function applyYTextDiff(yText: Y.Text, next: string, origin?: unknown): void {
+  const prev = yText.toString();
+  if (prev === next) return;
+  let start = 0;
+  const minLen = Math.min(prev.length, next.length);
+  while (start < minLen && prev.charCodeAt(start) === next.charCodeAt(start)) start++;
+  let prevEnd = prev.length;
+  let nextEnd = next.length;
+  while (prevEnd > start && nextEnd > start && prev.charCodeAt(prevEnd - 1) === next.charCodeAt(nextEnd - 1)) {
+    prevEnd--;
+    nextEnd--;
+  }
+  const run = () => {
+    if (prevEnd > start) yText.delete(start, prevEnd - start);
+    if (nextEnd > start) yText.insert(start, next.slice(start, nextEnd));
+  };
+  if (yText.doc) yText.doc.transact(run, origin);
+  else run();
+}
+
+export function encodeRelPos(pos: Y.RelativePosition): string {
+  const bytes = Y.encodeRelativePosition(pos);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+export function decodeRelPos(encoded: string): Y.RelativePosition | null {
+  try {
+    return Y.decodeRelativePosition(Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)));
+  } catch {
+    return null;
+  }
+}
 
 @Injectable()
 export class HostedEditorSession {
   private readonly api = inject(BankApiService);
   private readonly network = inject(NetworkService);
+  readonly presence = inject(CollabPresenceService);
+
   readonly set = signal<QuestionSet | null>(null);
   readonly error = signal('');
   readonly online = signal(false);
-  readonly active = signal<string | null>(null);
+  readonly synced = signal(false);
   readonly saving = signal(false);
-  readonly peers = signal<string[]>([]);
-  readonly tab = crypto.randomUUID();
+  readonly docVersion = signal(0);
+
   data?: IEditorData;
   id = '';
-  private lease?: EditingLease;
-  private revision = 0;
-  private pending = Promise.resolve(true);
-  private finishing?: Promise<boolean>;
-  private stop?: () => void;
-  private interval?: ReturnType<typeof setInterval>;
-  private request = 0;
-  private change = 0;
-  private dirty = false;
-  private opening = false;
-  private accountId = '';
-  private readonly urls = new Map<string, Promise<string | undefined>>();
+
+  private _doc = new Y.Doc();
+  private docUpdateHandler?: (update: Uint8Array, origin: unknown) => void;
+  private socket?: BankSocketHandle;
+  private ticketTimer?: ReturnType<typeof setInterval>;
   private closed = false;
+  private metadataRequest = 0;
+  private inFlightUpdates = 0;
+  private flushResolvers: (() => void)[] = [];
   private readonly poolNames = new WeakMap<IQuestion[], string>();
 
-  async open(id: string, accountId: string): Promise<void> {
+  get doc(): Y.Doc { return this._doc; }
+
+  mediaUrl(kind: string, name?: string): string | undefined {
+    const ticket = this.set()?.mediaTicket;
+    if (!name || !ticket || !this.id) return undefined;
+    return `${this.network.apiBase()}/api/bank/${encodeURIComponent(this.id)}/media/${encodeURIComponent(kind)}/${encodeURIComponent(name)}?ticket=${encodeURIComponent(ticket)}`;
+  }
+
+  resolveMedia(data: IEditorData): Promise<IEditorData> {
+    applyMediaUrls(data, (k, n) => this.mediaUrl(k, n));
+    return Promise.resolve(data);
+  }
+
+  async open(id: string, accountId: string, username: string): Promise<void> {
     this.id = id;
-    this.accountId = accountId;
-    try { this.recoverable.set(!!localStorage.getItem(this.recoveryKey)); } catch { /* Storage may be unavailable. */ }
-    await this.reload();
-    if (!this.data || this.closed) return;
-    this.stop = this.network.watchBank(id, this.tab, () => void this.reload(),
-      peers => this.peers.set([...new Set(peers.map(peer => peer.username))]), state => {
-        this.online.set(state === 'connected');
-        if (state === 'revoked') this.error.set('Quyền truy cập đã kết thúc.');
-        if (state === 'connected') void this.renew();
-      });
-    this.interval = setInterval(() => void this.renew(), 12000);
-  }
+    this.error.set('');
+    this.synced.set(false);
 
-  private async renew(): Promise<void> {
-    const section = this.active(), lease = this.lease;
-    if (!section || !lease || !this.online()) return;
+    let initialSet: QuestionSet;
     try {
-      const renewed = await this.api.renew(this.id, section, this.tab, lease.token);
-      if (this.lease === lease) this.lease = renewed;
+      initialSet = await this.api.get(id);
+      if (this.closed) return;
+      this.set.set(initialSet);
     } catch (error) {
-      if (this.lease?.token !== lease.token) return;
       this.report(error);
-      if (this.status(error) === 409 || this.status(error) === 403) {
-        this.active.set(null);
-        this.lease = undefined;
-        this.dirty = false;
-        void this.reload();
-      }
+      return;
     }
+
+    this.data = buildEditorData(
+      initialSet.item.id,
+      initialSet.item.updatedAt,
+      initialSet.settings,
+      (key, minimum = 0) => {
+        const rows = initialSet.questions.filter((q) => q.pool === key).sort((a, b) => a.position - b.position);
+        const slotCount = minimum ? Math.max(minimum, rows.reduce((m, r) => Math.max(m, r.position), -1) + 1) : 0;
+        const list = slotCount
+          ? Array.from({ length: slotCount }, (_, i) => {
+              const row = rows.find((r) => r.position === i);
+              return row ? toQuestion(row) : blankQuestion(key);
+            })
+          : rows.map(toQuestion);
+        this.poolNames.set(list, key);
+        return list;
+      },
+      (k, n) => this.mediaUrl(k, n),
+    );
+    if (this.closed) return;
+
+    clearInterval(this.ticketTimer);
+    this.ticketTimer = setInterval(() => void this.reload(), TICKET_REFRESH_MS);
+    this.presence.attach(
+      accountId, username,
+      (s) => this.socket?.sendPresence(s),
+      (i) => this.socket?.sendActivity(i),
+      () => this.online(),
+    );
+
+    this.attachDocListener(this._doc);
+    this.socket = this.network.watchBank(id, this.presence.tab, {
+      onChanged: () => void this.reload(),
+      onPresence: (peers) => this.presence.onPresence(peers),
+      onStatus: (state) => {
+        const connected = state === 'connected';
+        this.online.set(connected);
+        if (state === 'revoked') { this.error.set('Quyền truy cập đã kết thúc.'); return; }
+        if (connected) {
+          this.socket?.sendSyncStep1(Y.encodeStateVector(this._doc));
+          this.presence.onConnected();
+        } else {
+          this.synced.set(false);
+        }
+      },
+      onSyncStep1: (sv) => {
+        if (!this.synced() || !this.hasEditAccess()) return;
+        const diff = Y.encodeStateAsUpdate(this._doc, sv);
+        if (diff.byteLength > 2) this.sendLocalUpdate(diff);
+      },
+      onSyncStep2: (update) => {
+        if (update.byteLength > 0) Y.applyUpdate(this._doc, update, REMOTE_ORIGIN);
+        this.synced.set(true);
+        this.projectFromDoc();
+        this.docVersion.update((v) => v + 1);
+      },
+      onUpdate: (update) => { if (update.byteLength > 0) Y.applyUpdate(this._doc, update, REMOTE_ORIGIN); },
+      onReset: (fullState) => this.replaceDoc(fullState),
+      onError: (message) => this.error.set(message),
+      onActivityInit: (events) => this.presence.onActivityInit(events),
+      onActivityEvent: (event) => this.presence.onActivityEvent(event),
+    });
   }
 
+  /** Refreshes REST metadata (name, access, members, timestamps, mediaTicket) without wiping live Y.Doc. */
   async reload(): Promise<void> {
-    const request = ++this.request, change = this.change;
+    if (!this.id || this.closed) return;
+    const req = ++this.metadataRequest;
+    const prevTicket = this.set()?.mediaTicket;
     try {
       const set = await this.api.get(this.id);
-      if (this.closed || request !== this.request || change !== this.change) return;
+      if (this.closed || req !== this.metadataRequest) return;
       this.set.set(set);
-      this.project(set);
-    } catch (error) { this.report(error); }
-  }
-
-  private project(set: QuestionSet): void {
-    const current = new Map<string, IQuestion>();
-    if (this.data) for (const [, pool] of this.pools(this.data)) for (const q of pool) if (q.bankId) current.set(q.bankId, q);
-    const pool = (key: string, minimum = 0): IQuestion[] => {
-      const rows = set.questions.filter(q => q.pool === key).map((q): IQuestion => {
-        const previous = current.get(q.id);
-        if (previous && this.active() === q.id) return previous;
-        return { ...q, bankId: q.id, type: q.type };
-      });
-      const maxPos = set.questions
-        .filter(row => row.pool === key)
-        .reduce((max, row) => Math.max(max, row.position), -1);
-      const slotCount = minimum ? Math.max(minimum, maxPos + 1) : 0;
-      const result = slotCount ? Array.from({ length: slotCount }, (_, i) => {
-        const question = rows.find(q => set.questions.some(row => row.id === q.bankId && row.position === i));
-        return question ?? { question: '', answer: '', type: key === 'tt' ? QuestionType.IMAGE : QuestionType.TEXT, value: key === 'tt' ? 40 : 10 };
-      }) : rows;
-      this.poolNames.set(result, key);
-      return result;
-    };
-    const settings = set.settings;
-    const data: IEditorData = {
-      uid: set.item.id, dateModified: set.item.updatedAt,
-      matchData: { matchName: settings.matchName, matchVersion: settings.matchVersion, matchPos: MatchPosition.IDLE,
-        players: Array.from({ length: 4 }, (_, index) => ({ name: settings.players[index] ?? '', score: 0, isReady: false })) },
-      uiConfig: structuredClone(settings.uiConfig),
-      questionBank: {
-        kd: settings.matchVersion === 23 ? { o23Questions: [0, 1, 2].map(i => pool('kd-single-' + i)) } : {
-          o24Questions: { multiplayer: pool('kd-multi'), singleplayer: [0, 1, 2, 3].map(i => pool('kd-single-' + i)) },
-        },
-        vcnv: { cnv: settings.obstacle, cnvMediaSrcNames: [...settings.obstacleImages], questions: pool('vcnv', 5) },
-        tt: { questions: pool('tt', 4) },
-        vd: { questions: [0, 1, 2, 3].map(i => pool('vd-' + i)) },
-        chp: { questions: pool('chp') },
-      },
-    };
-    if (this.data && this.active() === 'settings') {
-      data.matchData = this.data.matchData;
-      data.uiConfig = this.data.uiConfig;
-      data.questionBank.vcnv.cnv = this.data.questionBank.vcnv.cnv;
-      data.questionBank.vcnv.cnvMediaSrcNames = this.data.questionBank.vcnv.cnvMediaSrcNames;
+      if (this.data) {
+        this.data.dateModified = set.item.updatedAt;
+        if (set.mediaTicket !== prevTicket) {
+          applyMediaUrls(this.data, (k, n) => this.mediaUrl(k, n));
+          this.docVersion.update((v) => v + 1);
+        }
+      }
+    } catch (error) {
+      this.report(error);
     }
-    this.data = data;
-    void this.resolveMedia(data);
-  }
-
-  private pools(data: IEditorData): [string, IQuestion[]][] {
-    const bank = data.questionBank;
-    const kd = bank.kd.o24Questions;
-    const result: [string, IQuestion[]][] = [['vcnv', bank.vcnv.questions], ['tt', bank.tt.questions], ['chp', bank.chp.questions]];
-    if (kd) result.push(['kd-multi', kd[O24ControlType.MULTIPLAYER]]);
-    (kd?.singleplayer ?? bank.kd.o23Questions ?? []).forEach((pool, index) => result.push(['kd-single-' + index, pool]));
-    bank.vd.questions.forEach((pool, index) => result.push(['vd-' + index, pool]));
-    return result;
-  }
-
-  async resolveMedia(data: IEditorData): Promise<IEditorData> {
-    const get = (kind: string, name?: string): Promise<string | undefined> => {
-      if (!name) return Promise.resolve(undefined);
-      const key = kind + '/' + name;
-      const cached = this.urls.get(key);
-      if (cached) return cached;
-      const url = this.api.media(this.id, kind, name).then(blob => this.closed ? undefined : URL.createObjectURL(blob))
-        .catch(() => { this.urls.delete(key); return undefined; });
-      this.urls.set(key, url);
-      return url;
-    };
-    await Promise.all([
-      ...this.pools(data).flatMap(([pool, questions]) => questions.map(async q => {
-        const kind = pool.split('-')[0];
-        q.mediaSrc = await get(kind, q.mediaSrcName);
-        q.secondaryMediaSrc = await get(kind, q.secondaryMediaSrcName);
-      })),
-      Promise.all(data.questionBank.vcnv.cnvMediaSrcNames.map(name => get('vcnv', name))).then(urls => {
-        data.questionBank.vcnv.cnvMediaSrcs = urls.filter((url): url is string => !!url);
-      }),
-      Promise.all(Object.entries(data.uiConfig.miscImageSrcNames).map(async ([slot, name]) =>
-        [slot, typeof name === 'string' ? await get('misc', name) : undefined] as const)).then(entries => {
-        data.uiConfig.miscImageSrc = Object.fromEntries(entries);
-      }),
-    ]);
-    return data;
   }
 
   hasEditAccess(): boolean {
@@ -164,221 +297,343 @@ export class HostedEditorSession {
     return access === 'owner' || access === 'editor';
   }
 
-  canEdit(): boolean { return this.online() && this.hasEditAccess(); }
-  held(section: string): string | undefined {
-    return this.set()?.reservations.find(r => r.sectionId === section && r.tabId !== this.tab)?.username;
-  }
+  canEdit(): boolean { return this.online() && this.synced() && this.hasEditAccess(); }
 
-  async begin(section: string): Promise<boolean> {
-    if (!this.canEdit() || this.opening) return false;
-    this.opening = true;
-    try {
-      if (this.finishing && !await this.finishing) return false;
-      if (this.active() === section) return true;
-      if (!(await this.finish())) return false;
-      this.lease = await this.api.reserve(this.id, section, this.tab);
-      await this.reload();
-      const set = this.set();
-      const revision = section === 'settings' ? set?.settingsRevision : set?.questions.find(q => q.id === section)?.revision;
-      if (revision === undefined) throw new Error('Không tìm thấy mục chỉnh sửa.');
-      this.revision = revision;
-      this.active.set(section);
-      this.error.set('');
-      return true;
-    } catch (error) { this.report(error); return false; }
-    finally { this.opening = false; }
-  }
-
-  async beginQuestion(question: IQuestion, questions: IQuestion[]): Promise<boolean> {
-    if (question.bankId) return this.begin(question.bankId);
-    const pool = this.poolNames.get(questions);
-    if (!pool || !this.canEdit()) return false;
-    try {
-      const result = await this.api.add(this.id, pool, question, questions.indexOf(question));
-      return this.begin(result.addedId);
-    } catch (error) { this.report(error); return false; }
-  }
-
-  async commit(): Promise<void> {
-    void this.save();
-    await this.finish();
-  }
-
-
-  async add(questions: IQuestion[], question: IQuestion, file?: File, position?: number): Promise<void> {
-    const pool = this.poolNames.get(questions);
-    if (!pool || !this.canEdit()) return;
-    try {
-      const result = await this.api.add(this.id, pool, question, position);
-      if (file && await this.begin(result.addedId)) {
-        const added = this.find(result.addedId);
-        if (added) {
-          added.mediaSrcName = await this.upload(pool.split('-')[0], file);
-          added.type = this.mediaType(file);
-          await this.save();
-          await this.finish();
-        }
-      }
-      await this.reload();
-    } catch (error) { this.report(error); }
-  }
-
-  async remove(question: IQuestion): Promise<void> {
-    if (!question.bankId || !this.canEdit()) return;
-    try { await this.api.remove(this.id, question.bankId); await this.reload(); }
-    catch (error) { this.report(error); }
-  }
-
-  async move(questions: IQuestion[], from: number, to: number): Promise<void> {
-    if (!this.canEdit() || from === to) return;
-    const pool = this.poolNames.get(questions);
-    const ids = questions.map(q => q.bankId).filter((id): id is string => !!id);
-    if (!pool || ids.length !== questions.length || !ids[from] || !ids[to]) return;
-    ids.splice(to, 0, ids.splice(from, 1)[0]);
-    try { await this.api.reorder(this.id, pool, ids); await this.reload(); }
-    catch (error) { this.report(error); }
-  }
-
-  async upload(kind: string, file: File): Promise<string> {
-    const section = this.active(), lease = this.lease;
-    if (!section || !lease) throw new Error('Hãy mở mục để chỉnh sửa trước khi tải tệp.');
-    const { name } = await this.api.upload(this.id, section, this.tab, lease.token, kind, file);
-    this.urls.set(kind + '/' + name, Promise.resolve(URL.createObjectURL(file)));
-    return name;
-  }
-
-  async attachQuestion(kind: string, file: File, secondary = false): Promise<void> {
-    const question = this.find(this.active() ?? '');
-    if (!question) return;
-    const name = await this.upload(kind, file);
-    if (secondary) question.secondaryMediaSrcName = name;
-    else {
-      question.mediaSrcName = name;
-      question.type = this.mediaType(file);
-    }
-    await this.commit();
-  }
-
-  private mediaType(file: File): QuestionType {
-    if (file.type.startsWith('video/')) return QuestionType.VIDEO;
-    if (file.type.startsWith('audio/')) return QuestionType.AUDIO;
-    return QuestionType.IMAGE;
-  }
-
-  private find(section: string): IQuestion | undefined {
-    return this.data && this.pools(this.data).flatMap(([, pool]) => pool).find(q => q.bankId === section);
-  }
-  private fields(section: string): QuestionFields | SetSettings | undefined {
-    const d = this.data;
-    if (!d) return undefined;
-    if (section === 'settings') return {
-      matchName: d.matchData.matchName, matchVersion: d.matchData.matchVersion, players: d.matchData.players.map(p => p.name),
-      obstacle: d.questionBank.vcnv.cnv, obstacleImages: [...d.questionBank.vcnv.cnvMediaSrcNames],
-      uiConfig: { darkMode: d.uiConfig.darkMode, pallette: d.uiConfig.pallette,
-        miscImageSrcNames: Object.fromEntries(Object.entries(d.uiConfig.miscImageSrcNames).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) },
-    };
-    const q = this.find(section);
-    return q && { question: q.question, answer: q.answer, type: q.type, value: q.value, mediaSrcName: q.mediaSrcName ?? '', secondaryMediaSrcName: q.secondaryMediaSrcName ?? '' };
-  }
-
-  private get recoveryKey(): string { return 'legion.bank-recovery:' + this.network.apiBase() + ':' + this.accountId + ':' + this.id; }
-  readonly recoverable = signal(false);
-
-  save(): Promise<boolean> {
-    const section = this.active(), lease = this.lease;
-    if (!section || !lease) return Promise.resolve(true);
-    this.dirty = true;
-    const fields = this.fields(section);
-    if (!fields) return Promise.resolve(false);
-    const change = ++this.change;
-    this.keepRecovery(section, fields);
-    this.pending = this.pending.then(async () => {
-      if (this.active() !== section || this.lease?.token !== lease.token || change !== this.change) return false;
-      if (!this.online()) return false;
-      this.saving.set(true);
-      try {
-        const saved = await this.api.save(this.id, section, this.tab, lease.token, this.revision, fields);
-        this.revision = section === 'settings' ? saved.settingsRevision : saved.questions.find(q => q.id === section)?.revision ?? this.revision;
-        if (change === this.change) {
-          this.dirty = false;
-          this.clearRecovery();
-        } else {
-          const next = this.fields(section);
-          if (next) this.keepRecovery(section, next);
-        }
-        this.error.set('');
-        return true;
-      } catch (error) { this.report(error); return false; }
-      finally { this.saving.set(false); }
+  async finish(): Promise<boolean> {
+    if (this.inFlightUpdates <= 0) return true;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, 1500);
+      this.flushResolvers.push(() => { clearTimeout(timer); resolve(); });
     });
-    return this.pending;
-  }
-
-  private keepRecovery(section: string, fields: QuestionFields | SetSettings): void {
-    try {
-      localStorage.setItem(this.recoveryKey, JSON.stringify({ section, fields, revision: this.revision }));
-      this.recoverable.set(true);
-    } catch { this.error.set('Không thể giữ bản khôi phục trên trình duyệt.'); }
-  }
-  private clearRecovery(): void {
-    try { localStorage.removeItem(this.recoveryKey); } catch { /* Storage may be unavailable. */ }
-    this.recoverable.set(false);
-  }
-
-  async recover(): Promise<void> {
-    try {
-      const raw = localStorage.getItem(this.recoveryKey);
-      if (!raw) return;
-      const saved: { section: string; revision: number; fields: QuestionFields | SetSettings } = JSON.parse(raw);
-      if (!(await this.begin(saved.section))) return;
-      if (this.revision !== saved.revision) {
-        await this.finish();
-        this.error.set('Mục này đã thay đổi. Nội dung khôi phục vẫn ở trình duyệt.');
-        return;
-      }
-      if ('question' in saved.fields) Object.assign(this.find(saved.section) ?? {}, saved.fields);
-      else if (this.data) {
-        const d = this.data;
-        d.matchData.matchName = saved.fields.matchName;
-        d.matchData.players.forEach((p, i) => p.name = (saved.fields as SetSettings).players[i] ?? '');
-        d.uiConfig = saved.fields.uiConfig;
-        d.questionBank.vcnv.cnv = saved.fields.obstacle;
-        d.questionBank.vcnv.cnvMediaSrcNames = saved.fields.obstacleImages;
-      }
-      await this.save();
-      if (this.data) void this.resolveMedia(this.data);
-    } catch (error) { this.report(error); }
-  }
-
-  finish(): Promise<boolean> {
-    this.finishing ??= this.release().finally(() => { this.finishing = undefined; });
-    return this.finishing;
-  }
-
-  private async release(): Promise<boolean> {
-    await this.pending;
-    if (this.dirty && !(await this.save())) return false;
-    const section = this.active(), lease = this.lease;
-    if (!section || !lease) return true;
-    try { await this.api.release(this.id, section, this.tab, lease.token); }
-    catch (error) {
-      if (this.status(error) !== 409) { this.report(error); return false; }
-    }
-    this.active.set(null);
-    this.lease = undefined;
-    await this.reload();
     return true;
   }
 
   close(): void {
     this.closed = true;
-    clearInterval(this.interval);
-    this.stop?.();
-    for (const pending of this.urls.values()) void pending.then(url => { if (url) URL.revokeObjectURL(url); });
+    clearInterval(this.ticketTimer);
+    this.ticketTimer = undefined;
+    this.presence.reset();
+    this.socket?.disconnect();
+    this.socket = undefined;
+    this.detachDocListener(this._doc);
+    this._doc.destroy();
+    this.drainFlushResolvers();
   }
+
   report(error: unknown): void {
-    const message = (error as { error?: { error?: unknown } } | null)?.error?.error;
-    this.error.set(typeof message === 'string' ? message : error instanceof Error ? error.message : 'Không thể lưu thay đổi. Hãy thử lại.');
+    const msg = (error as { error?: { error?: unknown } } | null)?.error?.error;
+    this.error.set(typeof msg === 'string' ? msg : error instanceof Error ? error.message : 'Không thể lưu thay đổi. Hãy thử lại.');
   }
-  private status(error: unknown): number | undefined { return (error as { status?: number } | null)?.status; }
+
+  // ---------------------------------------------------------------------------
+  // Yjs accessors & CRDT mutators
+  // ---------------------------------------------------------------------------
+
+  getQuestionYText(questionId: string, field: 'question' | 'answer'): Y.Text | null {
+    if (!questionId) return null;
+    const qMap = this._doc.getMap<Y.Map<unknown>>('questions').get(questionId);
+    const val = qMap instanceof Y.Map ? qMap.get(field) : null;
+    return val instanceof Y.Text ? val : null;
+  }
+
+  getSettingsYText(field: 'matchName' | 'obstacle'): Y.Text | null {
+    const val = this._doc.getMap<unknown>('settings').get(field);
+    return val instanceof Y.Text ? val : null;
+  }
+
+  getPlayerYText(index: number): Y.Text | null {
+    if (index < 0 || index >= 4) return null;
+    const players = this._doc.getMap<unknown>('settings').get('players');
+    const val = players instanceof Y.Array && index < players.length ? players.get(index) : null;
+    return val instanceof Y.Text ? val : null;
+  }
+
+  async add(questions: IQuestion[], question: IQuestion, file?: File, position?: number): Promise<string | undefined> {
+    const pool = this.poolNames.get(questions);
+    if (!pool || !this.canEdit()) return undefined;
+    try {
+      const mediaSrcName = file ? await this.upload(pool.split('-')[0], file) : (question.mediaSrcName ?? '');
+      const type = file ? this.mediaType(file) : (question.type ?? QuestionType.TEXT);
+      const qId = crypto.randomUUID();
+      this._doc.transact(() => {
+        const qMap = new Y.Map<unknown>();
+        qMap.set('question', new Y.Text(question.question ?? ''));
+        qMap.set('answer', new Y.Text(question.answer ?? ''));
+        qMap.set('type', type);
+        qMap.set('value', Number.isFinite(question.value) ? question.value : 10);
+        qMap.set('mediaSrcName', mediaSrcName);
+        qMap.set('secondaryMediaSrcName', question.secondaryMediaSrcName ?? '');
+        this._doc.getMap<Y.Map<unknown>>('questions').set(qId, qMap);
+
+        const poolsMap = this._doc.getMap<Y.Array<string>>('pools');
+        let poolArr = poolsMap.get(pool);
+        if (!(poolArr instanceof Y.Array)) { poolArr = new Y.Array<string>(); poolsMap.set(pool, poolArr); }
+        if (position !== undefined && position >= 0 && position < poolArr.length) poolArr.insert(position, [qId]);
+        else poolArr.push([qId]);
+      }, LOCAL_ORIGIN);
+      const loc = poolToRoute(pool);
+      this.activity('add', 'đã thêm một câu hỏi mới', loc.route, loc.subTab, qId);
+      return qId;
+    } catch (error) {
+      this.report(error);
+      return undefined;
+    }
+  }
+
+  async remove(question: IQuestion): Promise<void> {
+    if (!question.bankId || !this.canEdit()) return;
+    const qId = question.bankId;
+    let poolFound = '';
+    this._doc.transact(() => {
+      this._doc.getMap<Y.Array<string>>('pools').forEach((arr, key) => {
+        if (!(arr instanceof Y.Array)) return;
+        const idx = arr.toArray().indexOf(qId);
+        if (idx !== -1) { poolFound = key; arr.delete(idx, 1); }
+      });
+      this._doc.getMap<Y.Map<unknown>>('questions').delete(qId);
+    }, LOCAL_ORIGIN);
+    const loc = poolToRoute(poolFound);
+    this.activity('delete', 'đã xóa một câu hỏi', loc.route, loc.subTab);
+  }
+
+  async move(questions: IQuestion[], from: number, to: number): Promise<void> {
+    const pool = this.poolNames.get(questions);
+    const poolArr = pool ? this._doc.getMap<Y.Array<string>>('pools').get(pool) : undefined;
+    if (!this.canEdit() || from === to || !pool || !(poolArr instanceof Y.Array)) return;
+    if (from < 0 || to < 0 || from >= poolArr.length || to >= poolArr.length) return;
+    this._doc.transact(() => {
+      const movedId = poolArr.get(from);
+      poolArr.delete(from, 1);
+      poolArr.insert(to, [movedId]);
+    }, LOCAL_ORIGIN);
+    const loc = poolToRoute(pool);
+    this.activity('reorder', 'đã sắp xếp lại thứ tự câu hỏi', loc.route, loc.subTab);
+  }
+
+  setQuestionField(
+    question: IQuestion,
+    patch: Partial<Pick<IQuestion, 'question' | 'answer' | 'type' | 'value' | 'mediaSrcName' | 'secondaryMediaSrcName'>>,
+  ): void {
+    if (!question.bankId || !this.canEdit()) return;
+    const qMap = this._doc.getMap<Y.Map<unknown>>('questions').get(question.bankId);
+    if (!(qMap instanceof Y.Map)) return;
+    this._doc.transact(() => {
+      for (const field of ['question', 'answer'] as const) {
+        if (patch[field] === undefined) continue;
+        const yText = qMap.get(field);
+        if (yText instanceof Y.Text) applyYTextDiff(yText, patch[field]!, LOCAL_ORIGIN);
+        else qMap.set(field, new Y.Text(patch[field]!));
+      }
+      if (patch.type !== undefined) qMap.set('type', patch.type);
+      if (patch.value !== undefined) qMap.set('value', patch.value);
+      if (patch.mediaSrcName !== undefined) qMap.set('mediaSrcName', patch.mediaSrcName ?? '');
+      if (patch.secondaryMediaSrcName !== undefined) qMap.set('secondaryMediaSrcName', patch.secondaryMediaSrcName ?? '');
+    }, LOCAL_ORIGIN);
+  }
+
+  async attachQuestion(question: IQuestion, kind: string, file: File, secondary = false): Promise<void> {
+    if (!question.bankId || !this.canEdit()) return;
+    try {
+      const name = await this.upload(kind, file);
+      this.setQuestionField(question, secondary ? { secondaryMediaSrcName: name } : { mediaSrcName: name, type: this.mediaType(file) });
+      const route = (['kd', 'vcnv', 'tt', 'vd', 'chp'].includes(kind) ? kind : 'general') as CollabSection;
+      this.activity('media', 'đã cập nhật tệp đính kèm câu hỏi', route, this.presence.subTabFor(route), question.bankId);
+    } catch (error) {
+      this.report(error);
+    }
+  }
+
+  async upload(kind: string, file: File): Promise<string> {
+    if (!this.canEdit()) throw new Error('Không thể tải tệp khi ngoại tuyến hoặc chỉ xem.');
+    return (await this.api.upload(this.id, kind, file)).name;
+  }
+
+  setMatchVersion(version: MatchVersion): void { this.setSetting('matchVersion', version, `đã đổi luật thi sang Olympia ${version}`); }
+  setDarkMode(darkMode: boolean): void { this.setSetting('darkMode', darkMode, darkMode ? 'đã bật giao diện tối' : 'đã bật giao diện sáng'); }
+  setPalette(pallette: number): void { this.setSetting('pallette', pallette, 'đã thay đổi bảng màu giao diện'); }
+
+  setObstacleImages(names: string[]): void {
+    if (!this.canEdit()) return;
+    this._doc.transact(() => {
+      const arr = this.ensureStringArray('obstacleImages');
+      if (arr.length > 0) arr.delete(0, arr.length);
+      arr.push(Array.from({ length: 5 }, (_, i) => names[i] ?? ''));
+    }, LOCAL_ORIGIN);
+    this.activity('media', 'đã cập nhật hình ảnh chướng ngại vật', 'vcnv', undefined, 'settings');
+  }
+
+  setMiscImage(slot: string, name: string): void {
+    if (!this.canEdit()) return;
+    this._doc.transact(() => {
+      const settings = this._doc.getMap<unknown>('settings');
+      let misc = settings.get('miscImageSrcNames');
+      if (!(misc instanceof Y.Map)) { misc = new Y.Map<string>(); settings.set('miscImageSrcNames', misc); }
+      if (name) (misc as Y.Map<string>).set(slot, name);
+      else (misc as Y.Map<string>).delete(slot);
+    }, LOCAL_ORIGIN);
+    this.activity('media', 'đã cập nhật ảnh thương hiệu', 'general', undefined, 'settings');
+  }
+
+  setPlayerImage(index: number, name: string): void {
+    if (!this.canEdit() || index < 0 || index >= 4) return;
+    this._doc.transact(() => {
+      const images = this.ensureStringArray('playerImages');
+      while (images.length < 4) images.push(['']);
+      images.delete(index, 1);
+      images.insert(index, [name]);
+    }, LOCAL_ORIGIN);
+    this.activity('media', `đã cập nhật ảnh thí sinh ${index + 1}`, 'general', undefined, 'settings');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Internal Yjs sync & projection
+  // ---------------------------------------------------------------------------
+
+  private activity(kind: BankActivityKind, summary: string, route: CollabSection, subTab?: string, anchorId?: string): void {
+    this.presence.emitActivity({ kind, summary, route, subTab, anchorId });
+  }
+
+  private setSetting(key: string, value: unknown, summary: string): void {
+    if (!this.canEdit()) return;
+    this._doc.transact(() => this._doc.getMap<unknown>('settings').set(key, value), LOCAL_ORIGIN);
+    this.activity('settings', summary, 'general', undefined, 'settings');
+  }
+
+  private ensureStringArray(key: string): Y.Array<string> {
+    const settings = this._doc.getMap<unknown>('settings');
+    const existing = settings.get(key);
+    if (existing instanceof Y.Array) return existing as Y.Array<string>;
+    const created = new Y.Array<string>();
+    settings.set(key, created);
+    return created;
+  }
+
+  private attachDocListener(doc: Y.Doc): void {
+    this.docUpdateHandler = (update: Uint8Array, origin: unknown) => {
+      if (this.closed) return;
+      this.projectFromDoc();
+      this.docVersion.update((v) => v + 1);
+      if (origin !== REMOTE_ORIGIN && this.hasEditAccess() && this.online()) this.sendLocalUpdate(update);
+    };
+    doc.on('update', this.docUpdateHandler);
+  }
+
+  private detachDocListener(doc: Y.Doc): void {
+    if (!this.docUpdateHandler) return;
+    doc.off('update', this.docUpdateHandler);
+    this.docUpdateHandler = undefined;
+  }
+
+  private replaceDoc(fullState: Uint8Array): void {
+    this.detachDocListener(this._doc);
+    this._doc.destroy();
+    this._doc = new Y.Doc();
+    this.attachDocListener(this._doc);
+    if (fullState.byteLength > 0) Y.applyUpdate(this._doc, fullState, REMOTE_ORIGIN);
+    this.synced.set(true);
+    this.projectFromDoc();
+    this.docVersion.update((v) => v + 1);
+  }
+
+  private sendLocalUpdate(update: Uint8Array): void {
+    if (!this.socket) return;
+    this.inFlightUpdates++;
+    this.saving.set(true);
+    this.socket.sendUpdate(update, (res) => {
+      this.inFlightUpdates = Math.max(0, this.inFlightUpdates - 1);
+      if (this.inFlightUpdates === 0) { this.saving.set(false); this.drainFlushResolvers(); }
+      if (!res.ok) this.error.set(res.error ?? 'Không thể lưu thay đổi.');
+      else if (this.error()) this.error.set('');
+    });
+  }
+
+  private drainFlushResolvers(): void {
+    const resolvers = this.flushResolvers;
+    this.flushResolvers = [];
+    for (const resolve of resolvers) resolve();
+  }
+
+  private mediaType(file: File): QuestionType {
+    return file.type.startsWith('video/') ? QuestionType.VIDEO : file.type.startsWith('audio/') ? QuestionType.AUDIO : QuestionType.IMAGE;
+  }
+
+  /** Projects live Y.Doc state into `this.data` in-place, preserving `IQuestion` references & `poolNames`. */
+  private projectFromDoc(): void {
+    const settingsMap = this._doc.getMap<unknown>('settings');
+    const questionsMap = this._doc.getMap<Y.Map<unknown>>('questions');
+    const poolsMap = this._doc.getMap<Y.Array<string>>('pools');
+    if (settingsMap.size === 0 && questionsMap.size === 0 && poolsMap.size === 0) return;
+
+    const setMeta = this.set();
+    const rawVersion = settingsMap.get('matchVersion');
+    const playersVal = settingsMap.get('players');
+    const miscNames: IMiscMedia = {};
+    const miscVal = settingsMap.get('miscImageSrcNames');
+    if (miscVal instanceof Y.Map) miscVal.forEach((v, k) => { if (typeof v === 'string' && v) miscNames[k] = v; });
+    const playerImages = readStringArray(settingsMap.get('playerImages'), 4);
+    if (playerImages.some(Boolean)) miscNames.players = playerImages;
+
+    const darkMode = settingsMap.get('darkMode');
+    const pallette = settingsMap.get('pallette');
+    const settings: SetSettings = {
+      matchName: readText(settingsMap.get('matchName'), this.data?.matchData.matchName ?? ''),
+      matchVersion: isMatchVersion(rawVersion) ? rawVersion : (this.data?.matchData.matchVersion ?? setMeta?.settings.matchVersion ?? 26),
+      players: Array.from({ length: 4 }, (_, i) =>
+        playersVal instanceof Y.Array && i < playersVal.length ? readText(playersVal.get(i)) : (this.data?.matchData.players[i]?.name ?? ''),
+      ),
+      obstacle: readText(settingsMap.get('obstacle'), this.data?.questionBank.vcnv.cnv ?? ''),
+      obstacleImages: readStringArray(settingsMap.get('obstacleImages'), 5),
+      uiConfig: {
+        darkMode: typeof darkMode === 'boolean' ? darkMode : (this.data?.uiConfig.darkMode ?? true),
+        pallette: typeof pallette === 'number' && Number.isFinite(pallette) ? pallette : (this.data?.uiConfig.pallette ?? Pallette.ROSE),
+        miscImageSrcNames: miscNames,
+      },
+    };
+
+    const existingQuestions = new Map<string, IQuestion>();
+    const existingPools = new Map<string, IQuestion[]>();
+    if (this.data) {
+      for (const [poolKey, arr] of listPools(this.data)) {
+        existingPools.set(poolKey, arr);
+        for (const q of arr) if (q.bankId) existingQuestions.set(q.bankId, q);
+      }
+    }
+
+    const syncPool = (key: string, minimum = 0): IQuestion[] => {
+      const target = existingPools.get(key) ?? [];
+      const rawArr = poolsMap.get(key);
+      const ids = rawArr instanceof Y.Array ? rawArr.toArray() : [];
+      const count = minimum > 0 ? Math.max(minimum, ids.length) : ids.length;
+      const nextItems: IQuestion[] = [];
+      for (let i = 0; i < count; i++) {
+        const qId = typeof ids[i] === 'string' ? ids[i] : '';
+        const qMap = qId ? questionsMap.get(qId) : undefined;
+        if (qId && qMap instanceof Y.Map) {
+          const t = qMap.get('type');
+          const v = qMap.get('value');
+          const fields = {
+            question: readText(qMap.get('question')),
+            answer: readText(qMap.get('answer')),
+            type: typeof t === 'number' && Number.isFinite(t) ? (t as QuestionType) : QuestionType.TEXT,
+            value: typeof v === 'number' && Number.isFinite(v) ? v : 10,
+            mediaSrcName: typeof qMap.get('mediaSrcName') === 'string' ? (qMap.get('mediaSrcName') as string) : '',
+            secondaryMediaSrcName: typeof qMap.get('secondaryMediaSrcName') === 'string' ? (qMap.get('secondaryMediaSrcName') as string) : '',
+          };
+          const existing = existingQuestions.get(qId);
+          nextItems.push(existing ? Object.assign(existing, fields) : { bankId: qId, ...fields });
+        } else if (minimum > 0) {
+          const prev = target[i];
+          nextItems.push(prev && !prev.bankId ? prev : blankQuestion(key));
+        }
+      }
+      target.splice(0, target.length, ...nextItems);
+      this.poolNames.set(target, key);
+      return target;
+    };
+
+    this.data = buildEditorData(
+      setMeta?.item.id ?? this.id, setMeta?.item.updatedAt ?? this.data?.dateModified ?? Date.now(),
+      settings, syncPool, (k, n) => this.mediaUrl(k, n), this.data,
+    );
+  }
 }

@@ -1,12 +1,10 @@
 @if (!editorDataService.hosted) {
 <h2 class="mat-title-large !m-0 mb-5">Cài đặt chung</h2>
 }
-@if (this.editorDataService.editorData) {
-@let hosted = editorDataService.hosted;
-@if (hosted?.held('settings'); as holder) {
-  <p role="status">{{ holder }} đang chỉnh sửa cài đặt.</p>
-}
-<mat-accordion multi hostedSettings [class.hosted-settings]="!!hosted">
+@if (editorData; as data) {
+  @let hosted = editorDataService.hosted;
+  @let canEdit = !hosted || hosted.canEdit();
+<mat-accordion multi [class.hosted-settings]="!!hosted">
   <mat-expansion-panel [expanded]="!!hosted">
     <mat-expansion-panel-header class="h-max">
       <span class="w-max grid place-items-center pr-6">
@@ -19,9 +17,9 @@
       />
     </mat-expansion-panel-header>
     <player-table
-      (playersChangeEvent)="this.save()"
-      [editable]="!hosted || (hosted.canEdit() && !hosted.held('settings'))"
-      [players]="this.editorDataService.editorData.matchData.players"
+      (playersChangeEvent)="save()"
+      [editable]="canEdit"
+      [players]="data.matchData.players"
     >
     </player-table>
     @if (!hosted) { <ng-container [ngTemplateOutlet]="contestantImages" /> }
@@ -43,20 +41,24 @@
         title="Tên trận đấu"
         description="Tên trận đấu sẽ được hiển thị ở màn hình chờ."
       >
-        <mat-form-field
-          appearance="outline"
-          class="w-full max-w-[30rem]"
-          subscriptSizing="dynamic"
-        >
-          <input
-            [(ngModel)]="editorDataService.editorData.matchData.matchName"
-            (ngModelChange)="save()"
-            [readonly]="!!hosted && (!hosted.canEdit() || hosted.active() !== 'settings')"
-            matInput
+        <div class="w-full max-w-[30rem]" collabAnchor="settings" collabField="matchName">
+          <app-collab-text-field
+            class="w-full"
+            [yText]="hosted ? hosted.getSettingsYText('matchName') : null"
+            [value]="data.matchData.matchName"
+            (valueChange)="onOfflineMatchNameChange($event)"
+            (committed)="onOfflineCommit()"
+            anchorId="settings"
+            field="matchName"
             placeholder="Tên trận đấu"
+            [emptyText]="!canEdit ? '—' : 'Nhập tên trận đấu'"
+            [disabled]="!canEdit"
+            ariaLabel="Tên trận đấu"
+            displayClass="mat-body-large"
+            activityRoute="general"
+            activitySummary="đổi tên trận đấu"
           />
-          <mat-label>Tên trận đấu</mat-label>
-        </mat-form-field>
+        </div>
       </menu-item>
       <mat-divider></mat-divider>
       <menu-item
@@ -71,19 +73,13 @@
         >
           <mat-select
             matInput
-            [disabled]="!!hosted && !hosted.canEdit()"
+            [disabled]="!canEdit"
             (opened)="
-              this.matchVersionSnapshot =
-                this.editorDataService.editorData.matchData.matchVersion
+              matchVersionSnapshot =
+                data.matchData.matchVersion
             "
-            (ngModelChange)="
-              this.editorDataService.handleMatchVersionChange(
-                matchVersionSnapshot
-              )
-            "
-            [(ngModel)]="
-              this.editorDataService.editorData.matchData.matchVersion
-            "
+            (ngModelChange)="onMatchVersionChange($event)"
+            [(ngModel)]="data.matchData.matchVersion"
           >
             <mat-option [value]="23">O23</mat-option>
             <mat-option [value]="24">O24</mat-option>
@@ -118,8 +114,9 @@
           subscriptSizing="dynamic"
         >
           <mat-select
-            [(ngModel)]="editorDataService.editorData.uiConfig.pallette"
-            (ngModelChange)="save()"
+            [disabled]="!canEdit"
+            [(ngModel)]="data.uiConfig.pallette"
+            (ngModelChange)="onPaletteChange($event)"
             matInput
           >
             <mat-option [value]="palettes.RED">Đỏ</mat-option>
@@ -144,8 +141,9 @@
       >
         <div class="grid place-items-center w-max">
           <mat-slide-toggle
-            (ngModelChange)="save()"
-            [(ngModel)]="editorDataService.editorData.uiConfig.darkMode"
+            [disabled]="!canEdit"
+            (ngModelChange)="onDarkModeChange($event)"
+            [(ngModel)]="data.uiConfig.darkMode"
           />
         </div>
       </menu-item>
@@ -154,9 +152,10 @@
       <image-input
         title="Logo"
         description="Sẽ xuất hiện như Watermark ở trong các câu hỏi."
+        [disabled]="!canEdit"
         [src]="
-          this.editorDataService.editorData.uiConfig.miscImageSrc?.logo
-            ? this.editorDataService.editorData.uiConfig.miscImageSrc?.logo!
+          data.uiConfig.miscImageSrc?.logo
+            ? data.uiConfig.miscImageSrc?.logo!
             : '../../assets/misc/logo.png'
         "
         (imageChangeEvent)="handleImageChange($event, 'logo')"
@@ -164,10 +163,10 @@
       <image-input
         title="Logo dài"
         description="Sẽ xuất hiện ở màn hình chào."
+        [disabled]="!canEdit"
         [src]="
-          this.editorDataService.editorData.uiConfig.miscImageSrc?.['logo-long']
-            ? this.editorDataService.editorData.uiConfig.miscImageSrc
-                ?.['logo-long']!
+          data.uiConfig.miscImageSrc?.['logo-long']
+            ? data.uiConfig.miscImageSrc?.['logo-long']!
             : '../../assets/misc/legion.png'
         "
         (imageChangeEvent)="handleImageChange($event, 'logo-long')"
@@ -177,10 +176,10 @@
       <image-input
         title="Placeholder"
         description="Sẽ xuất hiện để che hình ảnh và video trước khi hiện trong phần thi Tăng Tốc và Về Đích."
+        [disabled]="!canEdit"
         [src]="
-          this.editorDataService.editorData.uiConfig.miscImageSrc?.placeholder
-            ? this.editorDataService.editorData.uiConfig.miscImageSrc
-                ?.placeholder!
+          data.uiConfig.miscImageSrc?.placeholder
+            ? data.uiConfig.miscImageSrc?.placeholder!
             : '../../assets/misc/placeholder.png'
         "
         (imageChangeEvent)="handleImageChange($event, 'placeholder')"
@@ -188,10 +187,10 @@
       <image-input
         title="Hình nền"
         description="Sẽ xuất hiện xuyên suốt trong ứng dụng."
+        [disabled]="!canEdit"
         [src]="
-          this.editorDataService.editorData.uiConfig.miscImageSrc?.background
-            ? this.editorDataService.editorData.uiConfig.miscImageSrc
-                ?.background!
+          data.uiConfig.miscImageSrc?.background
+            ? data.uiConfig.miscImageSrc?.background!
             : '../../assets/misc/placeholder.png'
         "
         (imageChangeEvent)="handleImageChange($event, 'background')"
@@ -201,26 +200,24 @@
   </mat-expansion-panel>
 </mat-accordion>
 <ng-template #contestantImages>
-    <div class="mt-3">
-      <menu-item
-        appearance="plain"
-        title="Hình ảnh thí sinh"
-        description="Sẽ xuất hiện ở phần tổng kết điểm các thí sinh."
-      />
-      <div class="w-full my-3 grid grid-cols-2 lg:grid-cols-4 gap-4">
-        @for (player of this.editorDataService.editorData.matchData.players;
-        track $index) {
-        <image-input
-          [src]="
-            editorDataService.editorData.uiConfig.miscImageSrc?.players? editorDataService.editorData.uiConfig.miscImageSrc?.players![$index] || '../../assets/misc/logo.png' : '../../assets/misc/logo.png'
-          "
-          (imageChangeEvent)="handleImageChange($event, 'players', $index)"
-          [title]="player.name"
-        >
-        </image-input>
-        }
-      </div>
+  <div class="mt-3">
+    <menu-item
+      appearance="plain"
+      title="Hình ảnh thí sinh"
+      description="Sẽ xuất hiện ở phần tổng kết điểm các thí sinh."
+    />
+    <div class="w-full my-3 grid grid-cols-2 lg:grid-cols-4 gap-4">
+      @for (player of data.matchData.players; track $index) {
+      <image-input
+        [disabled]="!canEdit"
+        [src]="playerImageSrc($index)"
+        (imageChangeEvent)="handleImageChange($event, 'players', $index)"
+        [title]="player.name"
+      >
+      </image-input>
+      }
     </div>
+  </div>
 </ng-template>
 }
 

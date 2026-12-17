@@ -16,29 +16,28 @@
   class="w-full table-list min-h-16"
   (cdkDropListDropped)="drop($event)"
 >
-  @for (player of players(); track $index) {
+  @for (player of playerRows; track $index) {
   <div
     class="table-item group item-shadow w-full mb-2 p-2 rounded-xl box-border min-h-16 h-max items-center justify-center pl-5 flex flex-row"
     cdkDrag
     [cdkDragDisabled]="!editable()"
   >
-    <div class="w-7/12 flex items-center h-full">
-      <inline-edit #nameField [enabled]="editable()" (save)="save()">
-        <ng-template inlineView>
-          {{ player.name }}
-        </ng-template>
-        <ng-template inlineEdit>
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <input
-              matInput
-              (blur)="nameField.editMode() && nameField.saveEdit()"
-              (keydown.enter)="$event.preventDefault(); nameField.saveEdit()"
-              (keydown.escape)="nameField.cancelEdit()"
-              [(ngModel)]="player.name"
-            />
-          </mat-form-field>
-        </ng-template>
-      </inline-edit>
+    <div class="w-7/12 flex items-center h-full pr-4" collabAnchor="settings" [collabField]="'player-' + $index">
+      <app-collab-text-field
+        class="w-full"
+        [yText]="hosted ? hosted.getPlayerYText($index) : null"
+        [value]="player.name"
+        (valueChange)="onOfflineNameChange(player, $event)"
+        (committed)="onOfflineCommit()"
+        anchorId="settings"
+        [field]="'player-' + $index"
+        placeholder="Tên thí sinh"
+        [emptyText]="!editable() ? '—' : 'Nhập tên thí sinh'"
+        [disabled]="!editable()"
+        [ariaLabel]="'Tên thí sinh ' + ($index + 1)"
+        activityRoute="general"
+        [activitySummary]="'đổi tên Thí sinh ' + ($index + 1)"
+      />
     </div>
     <div class="w-3/12 flex items-center h-full">
       <strong>

@@ -1,0 +1,52 @@
+:host {
+  display: inline-flex;
+  align-items: center;
+}
+
+.presence-trigger {
+  border: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface-container);
+  color: var(--mat-sys-on-surface);
+
+  &:hover {
+    background: var(--mat-sys-surface-container-high);
+  }
+}
+
+.presence-avatar {
+  box-shadow: 0 0 0 2px var(--mat-sys-surface-container);
+
+  &:not(:first-child) {
+    margin-left: -0.45rem;
+  }
+}
+
+.presence-overflow {
+  background: var(--mat-sys-surface-container-highest);
+  color: var(--mat-sys-on-surface);
+}
+
+.tab-btn {
+  border: 0;
+  background: transparent;
+  color: var(--mat-sys-on-surface-variant);
+
+  &:hover {
+    background: var(--mat-sys-surface-container);
+  }
+}
+
+.tab-btn-active {
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}
+
+.row-item {
+  border: 0;
+  background: transparent;
+  color: inherit;
+
+  &:hover {
+    background: var(--mat-sys-surface-container);
+  }
+}

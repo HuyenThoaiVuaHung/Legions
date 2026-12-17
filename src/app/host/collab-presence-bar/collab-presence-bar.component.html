@@ -1,0 +1,168 @@
+<div
+  cdkOverlayOrigin
+  #trigger="cdkOverlayOrigin"
+  class="inline-flex items-center">
+  @if (uniquePeers().length > 0) {
+    <button
+      type="button"
+      class="presence-trigger inline-flex items-center rounded-full py-0.5 pl-1 pr-2 transition-colors cursor-pointer"
+      [matTooltip]="'Người đang xem và hoạt động'"
+      aria-label="Người đang xem và hoạt động"
+      (click)="togglePopover('peers')">
+      <span class="flex items-center">
+        @for (peer of visibleAvatars(); track peer.accountId) {
+          <span
+            class="presence-avatar inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold select-none"
+            [style.background]="colorOf(peer.colorIndex).bg"
+            [style.color]="colorOf(peer.colorIndex).fg"
+            [matTooltip]="peer.username + ' (' + sectionLabel(peer.route) + ')'">
+            {{ initialsOf(peer.username) }}
+          </span>
+        }
+        @if (overflowCount() > 0) {
+          <span
+            class="presence-avatar presence-overflow inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold select-none">
+            +{{ overflowCount() }}
+          </span>
+        }
+      </span>
+      <mat-icon class="ml-0.5 !h-4 !w-4 !text-base opacity-75">expand_more</mat-icon>
+    </button>
+  } @else {
+    <button
+      mat-icon-button
+      type="button"
+      matTooltip="Cộng tác và lịch sử hoạt động"
+      aria-label="Cộng tác và lịch sử hoạt động"
+      (click)="togglePopover('activity')">
+      <mat-icon>group</mat-icon>
+    </button>
+  }
+</div>
+
+<ng-template
+  cdkConnectedOverlay
+  [cdkConnectedOverlayOrigin]="trigger"
+  [cdkConnectedOverlayOpen]="open()"
+  [cdkConnectedOverlayPositions]="positions"
+  [cdkConnectedOverlayHasBackdrop]="true"
+  cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
+  (backdropClick)="close()"
+  (detach)="close()">
+  <section
+    class="presence-popover flex w-80 max-w-[92vw] flex-col overflow-hidden rounded-xl border border-outline-variant bg-surface-container-high text-on-surface shadow-lg"
+    role="dialog"
+    aria-label="Bảng cộng tác">
+    <div class="grid grid-cols-2 gap-1 border-b border-outline-variant p-1.5">
+      <button
+        type="button"
+        class="tab-btn rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer"
+        [class.tab-btn-active]="activeTab() === 'peers'"
+        (click)="activeTab.set('peers')">
+        Đang xem ({{ uniquePeers().length }})
+      </button>
+      <button
+        type="button"
+        class="tab-btn rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer"
+        [class.tab-btn-active]="activeTab() === 'activity'"
+        (click)="activeTab.set('activity')">
+        Hoạt động
+      </button>
+    </div>
+
+    <div class="max-h-72 overflow-y-auto p-1.5">
+      @if (activeTab() === 'peers') {
+        @if (uniquePeers().length === 0) {
+          <p class="px-3 py-6 text-center text-xs opacity-70">
+            Chưa có cộng tác viên khác đang xem.
+          </p>
+        } @else {
+          <div class="flex flex-col gap-0.5">
+            @for (peer of uniquePeers(); track peer.accountId) {
+              <button
+                type="button"
+                class="row-item flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors cursor-pointer"
+                (click)="jumpToPeer(peer)">
+                <span
+                  class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
+                  [style.background]="colorOf(peer.colorIndex).bg"
+                  [style.color]="colorOf(peer.colorIndex).fg">
+                  {{ initialsOf(peer.username) }}
+                </span>
+                <span class="min-w-0 flex-1">
+                  <span class="flex items-center gap-1.5">
+                    <span class="truncate text-sm font-medium">{{ peer.username }}</span>
+                    <span class="rounded bg-surface-container px-1.5 py-0.5 text-[10px] opacity-80">
+                      {{ accessLabel(peer.access) }}
+                    </span>
+                  </span>
+                  <span class="block truncate text-xs opacity-70">
+                    @if (peer.typing) {
+                      Đang nhập tại {{ sectionLabel(peer.route) }}
+                    } @else {
+                      {{ sectionLabel(peer.route) }}
+                    }
+                  </span>
+                </span>
+                <mat-icon class="shrink-0 !h-4 !w-4 !text-base opacity-50">near_me</mat-icon>
+              </button>
+            }
+          </div>
+        }
+      } @else {
+        @if (activities().length === 0) {
+          <p class="px-3 py-6 text-center text-xs opacity-70">
+            Chưa có hoạt động nào gần đây.
+          </p>
+        } @else {
+          <div class="flex flex-col gap-0.5">
+            @for (event of activities(); track event.id) {
+              <button
+                type="button"
+                class="row-item flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors cursor-pointer"
+                (click)="jumpToActivity(event)">
+                <span
+                  class="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
+                  [style.background]="colorOf(event.colorIndex).bg"
+                  [style.color]="colorOf(event.colorIndex).fg">
+                  {{ initialsOf(event.username) }}
+                </span>
+                <span class="min-w-0 flex-1">
+                  <span class="block text-xs leading-snug">
+                    <strong class="font-semibold">{{ event.username }}</strong>
+                    {{ ' ' + event.summary }}
+                  </span>
+                  <span class="mt-0.5 flex items-center justify-between gap-2 text-[11px] opacity-65">
+                    <span class="truncate">{{ sectionLabel(event.route) }}</span>
+                    <span class="shrink-0">{{ relativeTime(event.ts) }}</span>
+                  </span>
+                </span>
+              </button>
+            }
+          </div>
+        }
+      }
+    </div>
+
+    <mat-divider></mat-divider>
+
+    <div class="flex flex-col gap-2 px-3 py-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium">Hiển thị con trỏ</span>
+        <mat-slide-toggle
+          [checked]="presence.showCursors()"
+          aria-label="Hiển thị con trỏ"
+          (change)="presence.toggleCursors()">
+        </mat-slide-toggle>
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium">Âm thanh thông báo</span>
+        <mat-slide-toggle
+          [checked]="presence.soundEnabled()"
+          aria-label="Âm thanh thông báo"
+          (change)="presence.toggleSound()">
+        </mat-slide-toggle>
+      </div>
+    </div>
+  </section>
+</ng-template>

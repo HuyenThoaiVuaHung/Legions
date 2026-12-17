@@ -1,12 +1,10 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { QuestionTableComponent } from '../components/question-table/question-table.component';
-import { IQuestion, QuestionType } from '../editor.interfaces';
-
 import { EditorDataService } from '../services/editor.data.service';
 
 @Component({
   selector: 'app-chp',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     QuestionTableComponent
   ],
@@ -14,10 +12,12 @@ import { EditorDataService } from '../services/editor.data.service';
   styleUrl: './chp.component.scss'
 })
 export class EditorChpComponent {
-
   constructor(
     public editorDataService: EditorDataService
-  ) {
+  ) {}
 
+  protected get editorData() {
+    this.editorDataService.hosted?.docVersion();
+    return this.editorDataService.editorData;
   }
 }

@@ -1,10 +1,9 @@
-@if ( editorDataService.editorData ) {
+@if (editorData; as data) {
 <h2 class="mat-title-medium !m-0 mb-2">Danh sách câu hỏi</h2>
 <question-table
   [allowDelete]="true"
   context="chp"
-  [questions]="this.editorDataService.editorData.questionBank.chp.questions"
+  [questions]="data.questionBank.chp.questions"
   (questionsChangeEvent)="editorDataService.saveCurrentEditorData()"
 ></question-table>
-
 }

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, effect, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, input, output } from '@angular/core';
 import { IQuestion, QuestionType, IPlayer } from '../../editor.interfaces';
 import { CdkDropList, CdkDrag, CdkDragHandle, CdkDragDrop, moveItemInArray } from '@angular/cdk/drag-drop';
 import { FormsModule } from '@angular/forms';
@@ -12,7 +12,11 @@ import { MatDividerModule } from '@angular/material/divider';
 import { MatButtonModule } from '@angular/material/button';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { DialogService } from '../../services/dialog.service';
+import { CollabPresenceService } from '../../../host/collab-presence.service';
 import { HostedEditorSession } from '../../../host/hosted-editor-session';
+import { collabColor } from '../../../host/collab-colors';
+import { CollabAnchorDirective } from '../../../host/collab-anchor.directive';
+import { CollabTextFieldComponent } from '../../../host/collab-text-field/collab-text-field.component';
 import { EmptyStateComponent } from '../../../components/empty-state/empty-state.component';
 
 @Component({
@@ -20,6 +24,8 @@ import { EmptyStateComponent } from '../../../components/empty-state/empty-state
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     EmptyStateComponent,
+    CollabAnchorDirective,
+    CollabTextFieldComponent,
     CdkDropList,
     CdkDrag,
     InlineEditComponent,
@@ -41,18 +47,11 @@ import { EmptyStateComponent } from '../../../components/empty-state/empty-state
 })
 export class QuestionTableComponent {
   protected readonly hosted = inject(HostedEditorSession, { optional: true });
+  protected readonly presence = inject(CollabPresenceService, { optional: true });
+  protected readonly collabColor = collabColor;
   private readonly dialogService = inject(DialogService);
   private readonly cdr = inject(ChangeDetectorRef);
-
-  constructor() {
-    if (this.hosted) {
-      effect(() => {
-        this.hosted!.set();
-        const data = this.hosted!.data;
-        if (data) void this.hosted!.resolveMedia(data).then(() => this.cdr.markForCheck());
-      });
-    }
-  }
+  private valueCache?: number;
 
   readonly questions = input.required<IQuestion[]>();
   readonly allowDelete = input(true);
@@ -68,22 +67,43 @@ export class QuestionTableComponent {
   protected readonly finishingPointValues = [20, 30];
   readonly questionType = QuestionType;
 
-  protected editable(question: IQuestion): boolean {
-    return !this.hosted || (this.hosted.canEdit() && !!question.bankId && this.hosted.active() === question.bankId);
+  protected get rows(): IQuestion[] {
+    this.hosted?.docVersion();
+    return this.questions();
   }
 
-  protected async openField(question: IQuestion, field: InlineEditComponent): Promise<void> {
-    if (!this.hosted) return;
-    if (await this.hosted.beginQuestion(question, this.questions())) {
-      field.displayEditMode();
-      this.cdr.markForCheck();
+  protected onOfflineFieldChange(question: IQuestion, field: 'question' | 'answer', value: string): void {
+    if (this.hosted) return;
+    question[field] = value;
+  }
+
+  protected onOfflineCommit(): void {
+    if (!this.hosted) this.save();
+  }
+
+  protected onValueModeChange(question: IQuestion, mode: 'view' | 'edit'): void {
+    if (mode === 'edit') {
+      this.valueCache = question.value;
+      if (this.presence && question.bankId) this.presence.setFocus(question.bankId, 'value');
+    } else if (this.presence && question.bankId) {
+      this.presence.clearFocus(question.bankId, 'value');
     }
   }
 
-  protected onTextareaEnter(event: Event, field: InlineEditComponent): void {
-    if ((event as KeyboardEvent).shiftKey) return;
-    event.preventDefault();
-    field.saveEdit();
+  protected saveValue(question: IQuestion): void {
+    this.valueCache = undefined;
+    if (this.hosted) {
+      this.hosted.setQuestionField(question, { value: Number(question.value) || 0 });
+      return;
+    }
+    this.save();
+  }
+
+  protected cancelValue(question: IQuestion): void {
+    if (this.valueCache !== undefined) {
+      question.value = this.valueCache;
+      this.valueCache = undefined;
+    }
   }
 
   protected async attach(question: IQuestion, index: number, event: Event): Promise<void> {
@@ -98,12 +118,7 @@ export class QuestionTableComponent {
     const ctx = this.context();
     if (this.hosted && ctx) {
       try {
-        if (!await this.hosted.beginQuestion(question, this.questions())) return;
-        await this.hosted.attachQuestion(ctx, file);
-        if (this.hosted.data) {
-          await this.hosted.resolveMedia(this.hosted.data);
-          this.cdr.markForCheck();
-        }
+        await this.hosted.attachQuestion(question, ctx, file);
       } catch (error) {
         this.hosted.report(error);
       }
@@ -112,16 +127,19 @@ export class QuestionTableComponent {
     }
   }
 
-  save(): void {
+  protected remove(question: IQuestion, index: number): void {
     if (this.hosted) {
-      void this.hosted.commit();
+      void this.hosted.remove(question);
       return;
     }
-    this.questionsChangeEvent.emit(this.questions());
+    const list = this.questions();
+    list.splice(index, 1);
+    this.cdr.markForCheck();
+    this.questionsChangeEvent.emit(list);
   }
 
-  cancel(): void {
-    if (this.hosted) void this.hosted.finish();
+  save(): void {
+    this.questionsChangeEvent.emit(this.questions());
   }
 
   drop(event: CdkDragDrop<IPlayer[]>): void {

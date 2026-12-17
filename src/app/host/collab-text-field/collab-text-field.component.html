@@ -1,0 +1,162 @@
+<div
+  class="collab-field relative w-full rounded-lg transition-colors"
+  [class.collab-field-editing]="editing()"
+  [class.collab-field-disabled]="disabled()"
+  [class.collab-field-remote]="!!remoteRing()"
+  [style.--collab-ring]="remoteRing()">
+  @if (unpositionedPeers().length > 0) {
+    <div class="pointer-events-none absolute -top-2.5 right-1.5 z-20 flex items-center gap-1">
+      @for (item of unpositionedPeers(); track item.peer.tabId) {
+        <span
+          class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none shadow-sm select-none"
+          [style.background]="item.color.bg"
+          [style.color]="item.color.fg">
+          {{ item.peer.username }}
+        </span>
+      }
+    </div>
+  }
+
+  @if (editing()) {
+    <div class="relative w-full">
+      @if (remoteRanges().length > 0) {
+        <div
+          #mirrorEl
+          aria-hidden="true"
+          class="collab-text collab-mirror pointer-events-none absolute inset-0 box-border px-2 py-1.5"
+          [class.whitespace-pre]="!multiline()"
+          [class.whitespace-pre-wrap]="multiline()"
+          [class]="displayClass()">
+          @for (seg of segments().items; track $index) {
+            @for (caret of seg.caretsBefore; track caret.tabId) {
+              <span
+                class="collab-caret pointer-events-none relative z-15 inline-block w-0"
+                [style.--caret-bg]="caret.color.bg"
+                [style.--caret-fg]="caret.color.fg">
+                <span
+                  class="collab-flag absolute px-1.5 py-px text-[10px] font-semibold leading-tight whitespace-nowrap select-none"
+                  [class.collab-typing]="caret.typing">
+                  {{ caret.username }}
+                </span>
+              </span>
+            }
+            @if (seg.highlightBg) {
+              <mark class="rounded-xs text-transparent" [style.background]="seg.highlightBg">{{ seg.text }}</mark>
+            } @else {
+              <span>{{ seg.text }}</span>
+            }
+          }
+          @for (caret of segments().trailingCarets; track caret.tabId) {
+            <span
+              class="collab-caret pointer-events-none relative z-15 inline-block w-0"
+              [style.--caret-bg]="caret.color.bg"
+              [style.--caret-fg]="caret.color.fg">
+              <span
+                class="collab-flag absolute px-1.5 py-px text-[10px] font-semibold leading-tight whitespace-nowrap select-none"
+                [class.collab-typing]="caret.typing">
+                {{ caret.username }}
+              </span>
+            </span>
+          }
+          @if (multiline() && currentText().endsWith('\n')) {
+            <span>&#8203;</span>
+          }
+        </div>
+      }
+
+      @if (multiline()) {
+        <textarea
+          #editorEl
+          rows="2"
+          class="collab-text collab-input relative z-10 m-0 box-border block w-full resize-none border-0 bg-transparent px-2 py-1.5 text-on-surface outline-none"
+          [class]="displayClass()"
+          [value]="currentText()"
+          [placeholder]="placeholder()"
+          [attr.aria-label]="ariaLabel() || placeholder()"
+          (input)="onInput($event)"
+          (keyup)="onSelectionChange()"
+          (mouseup)="onSelectionChange()"
+          (select)="onSelectionChange()"
+          (scroll)="onScroll()"
+          (keydown)="onKeydown($event)"
+          (blur)="onBlur()"></textarea>
+      } @else {
+        <input
+          #editorEl
+          type="text"
+          class="collab-text collab-input relative z-10 m-0 box-border block w-full border-0 bg-transparent px-2 py-1.5 text-on-surface outline-none"
+          [class]="displayClass()"
+          [value]="currentText()"
+          [placeholder]="placeholder()"
+          [attr.aria-label]="ariaLabel() || placeholder()"
+          (input)="onInput($event)"
+          (keyup)="onSelectionChange()"
+          (mouseup)="onSelectionChange()"
+          (select)="onSelectionChange()"
+          (scroll)="onScroll()"
+          (keydown)="onKeydown($event)"
+          (blur)="onBlur()" />
+      }
+    </div>
+  } @else {
+    <div
+      class="collab-text box-border w-full px-2 py-1.5"
+      [class.cursor-text]="!disabled()"
+      [class.whitespace-pre-wrap]="multiline()"
+      [class]="displayClass()"
+      [attr.role]="disabled() ? null : 'textbox'"
+      [attr.tabindex]="disabled() ? null : 0"
+      [attr.aria-label]="ariaLabel() || placeholder()"
+      (click)="enterEdit()"
+      (keydown.enter)="$event.preventDefault(); enterEdit()"
+      (keydown.space)="$event.preventDefault(); enterEdit()">
+      @if (currentText()) {
+        @for (seg of segments().items; track $index) {
+          @for (caret of seg.caretsBefore; track caret.tabId) {
+            <span
+              class="collab-caret pointer-events-none relative z-15 inline-block w-0"
+              [style.--caret-bg]="caret.color.bg"
+              [style.--caret-fg]="caret.color.fg">
+              <span
+                class="collab-flag absolute px-1.5 py-px text-[10px] font-semibold leading-tight whitespace-nowrap select-none"
+                [class.collab-typing]="caret.typing">
+                {{ caret.username }}
+              </span>
+            </span>
+          }
+          @if (seg.highlightBg) {
+            <mark class="rounded-xs text-inherit" [style.background]="seg.highlightBg">{{ seg.text }}</mark>
+          } @else {
+            <span>{{ seg.text }}</span>
+          }
+        }
+        @for (caret of segments().trailingCarets; track caret.tabId) {
+          <span
+            class="collab-caret pointer-events-none relative z-15 inline-block w-0"
+            [style.--caret-bg]="caret.color.bg"
+            [style.--caret-fg]="caret.color.fg">
+            <span
+              class="collab-flag absolute px-1.5 py-px text-[10px] font-semibold leading-tight whitespace-nowrap select-none"
+              [class.collab-typing]="caret.typing">
+              {{ caret.username }}
+            </span>
+          </span>
+        }
+      } @else {
+        @for (caret of segments().trailingCarets; track caret.tabId) {
+          <span
+            class="collab-caret pointer-events-none relative z-15 inline-block w-0"
+            [style.--caret-bg]="caret.color.bg"
+            [style.--caret-fg]="caret.color.fg">
+            <span
+              class="collab-flag absolute px-1.5 py-px text-[10px] font-semibold leading-tight whitespace-nowrap select-none"
+              [class.collab-typing]="caret.typing">
+              {{ caret.username }}
+            </span>
+          </span>
+        }
+        <span class="opacity-50">{{ emptyText() }}</span>
+      }
+    </div>
+  }
+</div>

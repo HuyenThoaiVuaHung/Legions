@@ -1,4 +1,4 @@
-@if (hosted && questions().length === 0) {
+@if (hosted && rows.length === 0) {
   <app-empty-state icon="quiz" title="Phần này chưa có câu hỏi">
     @if (allowCreate() && hosted.set()?.item?.access !== 'viewer') {
       <button mat-flat-button class="mt-2" [disabled]="!hosted.canEdit()" (click)="add()">
@@ -25,13 +25,14 @@
 </div>
 <div
   cdkDropList
-  [cdkDropListDisabled]="!!hosted && (!hosted.canEdit() || !!hosted.active() || !allowCreate())"
+  [cdkDropListDisabled]="!!hosted && (!hosted.canEdit() || !allowCreate())"
   class="w-full table-list min-h-12"
   (cdkDropListDropped)="drop($event)"
 >
-  @for (question of questions(); track hosted && !allowCreate() ? $index : question.bankId ?? $index) {
+  @for (question of rows; track hosted && !allowCreate() ? $index : question.bankId ?? $index) {
   <div
     class="w-full flex-1 group table-item item-shadow mb-1.5 py-2 px-4 rounded-xl box-border min-h-12 h-max items-center justify-center flex flex-row"
+    [collabAnchor]="question.bankId ?? ''"
     cdkDrag
   >
     <div
@@ -40,35 +41,25 @@
       [class.flex-col]="mediaPlacement() === 'under'"
       class="w-4/12 flex pr-10 box-border h-full"
     >
-      <inline-edit
-        #questionField
-        class="flex-grow"
-        [enabled]="editable(question)"
-        (save)="save()"
-        (cancel)="cancel()"
-      >
-        <ng-template inlineView>
-          <strong>Câu {{ $index + 1 }}:</strong>
-          @if (hosted && !editable(question) && hosted.canEdit() && !hosted.held(question.bankId ?? '')) {
-            <button type="button" class="inline-edit" (click)="openField(question, questionField)">{{ question.question || 'Nhập câu hỏi' }}</button>
-          } @else { {{ question.question || (hosted && !editable(question) ? '—' : 'Nhấp để nhập.') }} }
-        </ng-template>
-        <ng-template inlineEdit>
-          <mat-form-field
-            appearance="outline"
-            subscriptSizing="dynamic"
-            class="w-full"
-          >
-            <textarea
-              matInput
-              (blur)="questionField.editMode() && questionField.saveEdit()"
-              (keydown.enter)="onTextareaEnter($event, questionField)"
-              (keydown.escape)="questionField.cancelEdit()"
-              [(ngModel)]="question.question"
-            ></textarea>
-          </mat-form-field>
-        </ng-template>
-      </inline-edit>
+      <div class="flex-grow min-w-0 flex items-baseline gap-1.5">
+        <strong class="shrink-0">Câu {{ $index + 1 }}:</strong>
+        <app-collab-text-field
+          class="flex-grow min-w-0"
+          [yText]="hosted ? hosted.getQuestionYText(question.bankId ?? '', 'question') : null"
+          [value]="question.question"
+          (valueChange)="onOfflineFieldChange(question, 'question', $event)"
+          (committed)="onOfflineCommit()"
+          [anchorId]="question.bankId ?? ''"
+          field="question"
+          [multiline]="true"
+          placeholder="Nhập câu hỏi"
+          [emptyText]="hosted && !hosted.canEdit() ? '—' : 'Nhấp để nhập.'"
+          [disabled]="!!hosted && !hosted.canEdit()"
+          [ariaLabel]="'Câu hỏi ' + ($index + 1)"
+          [activityRoute]="context()"
+          [activitySummary]="'sửa Câu ' + ($index + 1)"
+        />
+      </div>
       @if(question.mediaSrc){
       <div class="w-max mx-4">
         @if(question.type === questionType.VIDEO){
@@ -92,41 +83,37 @@
     <div
       class="w-4/12 flex justify-between items-center pr-2 box-border h-full"
     >
-      <inline-edit #answerField class="flex-grow" [enabled]="editable(question)" (save)="save()" (cancel)="cancel()">
-        <ng-template inlineView>
-          <strong class="w-full text-wrap">
-            @if (hosted && !editable(question) && hosted.canEdit() && !hosted.held(question.bankId ?? '')) {
-              <button type="button" class="inline-edit" (click)="openField(question, answerField)">{{ question.answer || 'Nhập đáp án' }}</button>
-            } @else { {{ question.answer || (hosted && !editable(question) ? '—' : 'Nhấp để nhập.') }} }
-          </strong>
-        </ng-template>
-        <ng-template inlineEdit>
-          <mat-form-field
-            appearance="outline"
-            subscriptSizing="dynamic"
-            class="w-full"
-          >
-            <textarea
-              matInput
-              (blur)="answerField.editMode() && answerField.saveEdit()"
-              (keydown.enter)="onTextareaEnter($event, answerField)"
-              (keydown.escape)="answerField.cancelEdit()"
-              [(ngModel)]="question.answer"
-            ></textarea>
-          </mat-form-field>
-        </ng-template>
-      </inline-edit>
+      <app-collab-text-field
+        class="flex-grow min-w-0"
+        [yText]="hosted ? hosted.getQuestionYText(question.bankId ?? '', 'answer') : null"
+        [value]="question.answer"
+        (valueChange)="onOfflineFieldChange(question, 'answer', $event)"
+        (committed)="onOfflineCommit()"
+        [anchorId]="question.bankId ?? ''"
+        field="answer"
+        [multiline]="true"
+        placeholder="Nhập đáp án"
+        [emptyText]="hosted && !hosted.canEdit() ? '—' : 'Nhấp để nhập.'"
+        [disabled]="!!hosted && !hosted.canEdit()"
+        [ariaLabel]="'Đáp án câu ' + ($index + 1)"
+        displayClass="font-bold"
+        [activityRoute]="context()"
+        [activitySummary]="'sửa Câu ' + ($index + 1)"
+      />
     </div>
     <div
       class="w-2/12 flex justify-between items-center pr-2 box-border h-full"
     >
-      <inline-edit #valueField class="flex-grow" [enabled]="editable(question)" (save)="save()" (cancel)="cancel()">
+      <inline-edit
+        #valueField
+        class="flex-grow"
+        [enabled]="!hosted || hosted.canEdit()"
+        (modeChange)="onValueModeChange(question, $event)"
+        (save)="saveValue(question)"
+        (cancel)="cancelValue(question)"
+      >
         <ng-template inlineView>
-          <strong class="w-full text-wrap">
-            @if (hosted && !editable(question) && hosted.canEdit() && !hosted.held(question.bankId ?? '')) {
-              <button type="button" class="inline-edit" (click)="openField(question, valueField)">{{ question.value }}</button>
-            } @else { {{ question.value }} }
-          </strong>
+          <strong class="w-full text-wrap">{{ question.value }}</strong>
         </ng-template>
         <ng-template inlineEdit>
           <mat-form-field
@@ -161,20 +148,33 @@
       </inline-edit>
     </div>
     <div
-      class="flex flex-grow flex-wrap items-center"
+      class="flex flex-grow flex-wrap items-center gap-1"
       [class.opacity-0]="!hosted"
       [class.group-hover:opacity-100]="!hosted"
     >
-      @if (hosted?.held(question.bankId ?? ''); as holder) { <span class="text-xs">{{ holder }} đang chỉnh sửa</span> }
+      @if (presence && presence.showCursors()) {
+        @let rowPeers = presence.peersForAnchor(question.bankId ?? '');
+        @if (rowPeers.length) {
+          <span class="inline-flex flex-wrap items-center gap-1 mr-1">
+            @for (peer of rowPeers; track peer.tabId) {
+              <span
+                class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[11px] font-medium leading-none max-w-28 truncate"
+                [style.background-color]="collabColor(peer.colorIndex).bg"
+                [style.color]="collabColor(peer.colorIndex).fg"
+              >{{ peer.username }}</span>
+            }
+          </span>
+        }
+      }
       @if (allowDelete()) {
       <button mat-icon-button matTooltip="Xoá câu hỏi"
-        [disabled]="!!hosted && (!hosted.canEdit() || hosted.active() === question.bankId || !!hosted.held(question.bankId ?? ''))"
-        (click)="hosted?.remove(question)">
+        [disabled]="!!hosted && !hosted.canEdit()"
+        (click)="remove(question, $index)">
         <mat-icon>delete</mat-icon>
       </button>
       }
       <input #attachment type="file" accept="image/*,audio/*,video/*" class="file-input" (change)="attach(question, $index, $event)" />
-      <button mat-icon-button matTooltip="Đính kèm tệp" [disabled]="!!hosted && (!hosted.canEdit() || !!hosted.held(question.bankId ?? ''))" (click)="attachment.click()">
+      <button mat-icon-button matTooltip="Đính kèm tệp" [disabled]="!!hosted && !hosted.canEdit()" (click)="attachment.click()">
         <mat-icon>attach_file</mat-icon>
       </button>
       <div class="flex flex-grow"></div>

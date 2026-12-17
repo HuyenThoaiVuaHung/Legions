@@ -1,35 +1,37 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectionStrategy, Component, afterNextRender, effect, inject, signal } from '@angular/core';
 import { EditorDataService } from '../services/editor.data.service';
 import { MatButtonModule } from '@angular/material/button';
 import { EmptyStateComponent } from '../../components/empty-state/empty-state.component';
 import { ImageInputComponent } from '../components/image-input/image-input.component';
 import { IQuestion, QuestionType } from '../editor.interfaces';
-
 import { MatIconModule } from '@angular/material/icon';
-import { InlineEditComponent, InlineEditModeDirective, InlineViewDirective } from '../../components/inline-edit/inline-edit.component';
-import { MatInputModule } from '@angular/material/input';
-import { FormsModule } from '@angular/forms';
 import { EditorMediaService } from '../services/editor.media.service';
 import { DialogService } from '../services/dialog.service';
+import { CollabPresenceService } from '../../host/collab-presence.service';
+import { collabColor } from '../../host/collab-colors';
+import { CollabAnchorDirective } from '../../host/collab-anchor.directive';
+import { CollabTextFieldComponent } from '../../host/collab-text-field/collab-text-field.component';
+
+const handledJumpNonce = new WeakMap<CollabPresenceService, number>();
 
 @Component({
   selector: 'app-tt',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     EmptyStateComponent,
     ImageInputComponent,
+    CollabAnchorDirective,
+    CollabTextFieldComponent,
     MatButtonModule,
     MatIconModule,
-    InlineEditComponent,
-    InlineEditModeDirective,
-    InlineViewDirective,
-    MatInputModule,
-    FormsModule
   ],
   templateUrl: './tt.component.html',
-  styleUrl: './tt.component.scss'
+  styleUrl: './tt.component.scss',
 })
 export class EditorTtComponent {
+  protected readonly presence = inject(CollabPresenceService, { optional: true });
+  protected readonly collabColor = collabColor;
+
   private readonly allowedImageTypes = new Set([
     'image/png',
     'image/jpeg',
@@ -44,48 +46,77 @@ export class EditorTtComponent {
     'video/quicktime',
   ]);
 
+  protected get editorData() {
+    this.editorDataService.hosted?.docVersion();
+    return this.editorDataService.editorData;
+  }
+
   get questions(): IQuestion[] {
+    this.editorDataService.hosted?.docVersion();
     return this.editorDataService.editorData?.questionBank.tt.questions ?? [];
   }
 
   get activeIndex(): number {
     const len = this.questions.length;
     if (len === 0) return -1;
-    if (this.selectedQuestionIndex >= len) this.selectedQuestionIndex = len - 1;
-    if (this.selectedQuestionIndex < 0) this.selectedQuestionIndex = 0;
-    return this.selectedQuestionIndex;
+    return Math.max(0, Math.min(this.selectedQuestionIndex(), len - 1));
   }
 
-  async openField(field: InlineEditComponent): Promise<void> {
-    const rows = this.questions;
-    const idx = this.activeIndex;
-    if (idx >= 0 && await this.editorDataService.hosted?.beginQuestion(rows[idx], rows)) field.displayEditMode();
-  }
-  saveField(): void {
-    const hosted = this.editorDataService.hosted;
-    if (hosted) void hosted.commit();
-    else this.editorDataService.saveCurrentEditorData();
-  }
-  get canEditQuestion(): boolean {
-    const hosted = this.editorDataService.hosted;
-    const idx = this.activeIndex;
-    const question = idx >= 0 ? this.questions[idx] : undefined;
-    return !hosted || (hosted.canEdit() && !!question?.bankId && hosted.active() === question.bankId);
-  }
-  // View controls
   public readonly maxQuestions = 6;
-  public selectedQuestionIndex = 0;
+  public readonly selectedQuestionIndex = signal(0);
   public viewAnswer = false;
-  public mediaError = '';
-
-  //Enum
+  public readonly mediaError = signal('');
   public readonly questionType = QuestionType;
+
   constructor(
     public editorDataService: EditorDataService,
     public editorMediaService: EditorMediaService,
-    private dialogService: DialogService
+    private dialogService: DialogService,
   ) {
+    const presence = this.presence;
+    if (presence) {
+      afterNextRender(() => this.syncSubTab());
+      effect(() => {
+        const jump = presence.jumpRequest();
+        if (!jump || jump.route !== 'tt' || handledJumpNonce.get(presence) === jump.nonce) return;
+        handledJumpNonce.set(presence, jump.nonce);
+        if (jump.subTab?.startsWith('q-')) {
+          const parsed = Number.parseInt(jump.subTab.slice(2), 10);
+          if (Number.isInteger(parsed) && parsed >= 0 && parsed < this.questions.length) {
+            this.selectedQuestionIndex.set(parsed);
+            this.mediaError.set('');
+            this.syncSubTab();
+          }
+        } else if (jump.anchorId) {
+          const matchIdx = this.questions.findIndex((q) => q.bankId === jump.anchorId);
+          if (matchIdx >= 0) {
+            this.selectedQuestionIndex.set(matchIdx);
+            this.mediaError.set('');
+            this.syncSubTab();
+          }
+        }
+      });
+    }
+  }
 
+  public selectQuestion(index: number): void {
+    this.selectedQuestionIndex.set(index);
+    this.mediaError.set('');
+    this.syncSubTab();
+  }
+
+  private syncSubTab(): void {
+    const idx = this.activeIndex;
+    this.presence?.setSubTab(idx >= 0 ? `q-${idx}` : undefined);
+  }
+
+  protected onOfflineFieldChange(question: IQuestion, field: 'question' | 'answer', value: string): void {
+    if (this.editorDataService.hosted) return;
+    question[field] = value;
+  }
+
+  protected onOfflineCommit(): void {
+    if (!this.editorDataService.hosted) this.editorDataService.saveCurrentEditorData();
   }
 
   public async addQuestion(): Promise<void> {
@@ -95,11 +126,12 @@ export class EditorTtComponent {
     const hosted = this.editorDataService.hosted;
     if (hosted) {
       await hosted.add(data.questionBank.tt.questions, blank, undefined, data.questionBank.tt.questions.length);
-      this.selectedQuestionIndex = Math.max(0, this.questions.length - 1);
+      this.selectedQuestionIndex.set(Math.max(0, this.questions.length - 1));
+      this.syncSubTab();
       return;
     }
     data.questionBank.tt.questions.push(blank);
-    this.selectedQuestionIndex = data.questionBank.tt.questions.length - 1;
+    this.selectedQuestionIndex.set(data.questionBank.tt.questions.length - 1);
     this.editorDataService.saveCurrentEditorData();
   }
 
@@ -111,11 +143,12 @@ export class EditorTtComponent {
     const hosted = this.editorDataService.hosted;
     if (hosted) {
       await hosted.remove(current);
-      this.selectedQuestionIndex = Math.max(0, Math.min(idx, this.questions.length - 1));
+      this.selectedQuestionIndex.set(Math.max(0, Math.min(idx, this.questions.length - 1)));
+      this.syncSubTab();
       return;
     }
     data.questionBank.tt.questions.splice(idx, 1);
-    this.selectedQuestionIndex = Math.max(0, Math.min(idx, data.questionBank.tt.questions.length - 1));
+    this.selectedQuestionIndex.set(Math.max(0, Math.min(idx, data.questionBank.tt.questions.length - 1)));
     this.editorDataService.saveCurrentEditorData();
   }
 
@@ -128,12 +161,14 @@ export class EditorTtComponent {
         ? this.allowedImageTypes.has(file.type)
         : this.allowedImageTypes.has(file.type) || this.allowedVideoTypes.has(file.type);
       if (!valid) {
-        this.mediaError = isSecondary
-          ? 'Chọn ảnh PNG, JPG, WebP, GIF hoặc AVIF.'
-          : 'Chọn ảnh (PNG, JPG, WebP, GIF, AVIF) hoặc video (MP4, WebM, MOV).';
+        this.mediaError.set(
+          isSecondary
+            ? 'Chọn ảnh PNG, JPG, WebP, GIF hoặc AVIF.'
+            : 'Chọn ảnh (PNG, JPG, WebP, GIF, AVIF) hoặc video (MP4, WebM, MOV).',
+        );
         return;
       }
-      this.mediaError = '';
+      this.mediaError.set('');
       if (this.allowedImageTypes.has(file.type)) {
         file = await this.dialogService.openCropDialog(file, 'tt');
         if (!file) return;
@@ -141,9 +176,12 @@ export class EditorTtComponent {
       const hosted = this.editorDataService.hosted;
       if (hosted) {
         const rows = this.editorDataService.editorData?.questionBank.tt.questions;
-        if (rows && await hosted.beginQuestion(rows[index], rows)) {
-          try { await hosted.attachQuestion('tt', file, isSecondary); }
-          catch (error) { hosted.report(error); }
+        if (rows?.[index]) {
+          try {
+            await hosted.attachQuestion(rows[index], 'tt', file, isSecondary);
+          } catch (error) {
+            hosted.report(error);
+          }
         }
         return;
       }
@@ -156,7 +194,7 @@ export class EditorTtComponent {
             file,
             'tt',
             this.editorDataService.editorData.uid,
-            isSecondary
+            isSecondary,
           );
       this.editorDataService.saveCurrentEditorData();
       this.editorDataService.editorData = await this.editorDataService.resolveMediaSrcs(this.editorDataService.editorData!);

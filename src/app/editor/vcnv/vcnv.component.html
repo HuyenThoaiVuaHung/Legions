@@ -1,78 +1,50 @@
-@if (editorDataService.editorData){
+@if (editorData; as data) {
+  @let hosted = editorDataService.hosted;
 <div class="w-full h-full gap-6 flex">
   <div class="flex flex-col flex-grow h-full min-w-0">
     <div class="flex flex-wrap items-center justify-between gap-3 min-h-10 mb-3">
-      <div class="flex flex-wrap items-baseline gap-2.5">
+      <div class="flex flex-wrap items-baseline gap-2.5" collabAnchor="settings" collabField="obstacle">
         <span class="mat-label-large opacity-75">Chướng ngại vật:</span>
-        <inline-edit
-          #obstacleField
-          [enabled]="!editorDataService.hosted || (editorDataService.hosted.canEdit() && editorDataService.hosted.active() === 'settings')"
-          (save)="saveObstacle()"
-          (cancel)="
-            editorDataService.editorData.questionBank.vcnv.cnv = cache;
-            editorDataService.hosted?.finish()
-          "
-          (modeChange)="
-            cache = editorDataService.editorData.questionBank.vcnv.cnv
-          "
-        >
-          <ng-template inlineView>
-            @let obstacle = editorDataService.editorData.questionBank.vcnv.cnv;
-            @if (editorDataService.hosted; as hosted) {
-              @if (hosted.canEdit() && !hosted.held('settings')) {
-                <button type="button" class="mat-title-large bg-transparent border-0 p-0 text-inherit text-left cursor-pointer underline decoration-dotted underline-offset-4" (click)="editObstacle(obstacleField)">{{ obstacle || 'Nhập đáp án' }}</button>
-              } @else {
-                <span class="mat-title-large">{{ obstacle || '—' }}</span>
-                @if (hosted.held('settings'); as holder) { <span class="mat-body-small ml-2 opacity-70">{{ holder }} đang chỉnh sửa</span> }
-              }
-            } @else {
-              <span class="mat-title-large cursor-pointer underline decoration-dotted underline-offset-4">{{
-                editorDataService.editorData.questionBank.vcnv.cnv != ""
-                  ? editorDataService.editorData.questionBank.vcnv.cnv
-                  : "Nhấp để nhập"
-              }}</span>
-            }
-          </ng-template>
-          <ng-template inlineEdit>
-            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="min-w-48">
-              <input
-                matInput
-                (blur)="obstacleField.editMode() && obstacleField.saveEdit()"
-                (keydown.enter)="$event.preventDefault(); obstacleField.saveEdit()"
-                (keydown.escape)="obstacleField.cancelEdit()"
-                [(ngModel)]="
-                  editorDataService.editorData.questionBank.vcnv.cnv
-                "
-              />
-            </mat-form-field>
-          </ng-template>
-        </inline-edit>
+        <app-collab-text-field
+          [yText]="hosted ? hosted.getSettingsYText('obstacle') : null"
+          [value]="data.questionBank.vcnv.cnv"
+          (valueChange)="onOfflineObstacleChange($event)"
+          (committed)="onOfflineCommit()"
+          anchorId="settings"
+          field="obstacle"
+          placeholder="Nhập đáp án"
+          [emptyText]="hosted && !hosted.canEdit() ? '—' : 'Nhấp để nhập'"
+          [disabled]="!!hosted && !hosted.canEdit()"
+          ariaLabel="Đáp án Chướng ngại vật"
+          displayClass="mat-title-large"
+          activityRoute="vcnv"
+          activitySummary="sửa đáp án CNV"
+        />
       </div>
     </div>
     <question-table
       context="vcnv"
       [allowDelete]="false"
-      [questions]="editorDataService.editorData.questionBank.vcnv.questions"
+      [questions]="data.questionBank.vcnv.questions"
       [allowCreate]="false"
       (questionsChangeEvent)="save()"
       (onQuestionMediaChange)="handleQuestionMediaChange($event)"
     ></question-table>
   </div>
   <div class="min-w-[30rem]">
-    @let images = editorDataService.editorData.questionBank.vcnv.cnvMediaSrcs ?? [];
-    @let hosted = editorDataService.hosted;
+    @let images = data.questionBank.vcnv.cnvMediaSrcs ?? [];
     @let showUpload = !hosted || hosted.hasEditAccess();
     <div class="flex items-center justify-between gap-3 min-h-10 mb-3">
       <h2 class="mat-title-medium !m-0">Hình ảnh CNV</h2>
       @if (images.length && showUpload) {
-      <button mat-stroked-button [disabled]="!!editorDataService.hosted && (!editorDataService.hosted.canEdit() || !!editorDataService.hosted.held('settings'))" (click)="handleCnvImage()">
+      <button mat-stroked-button [disabled]="!!hosted && !hosted.canEdit()" (click)="handleCnvImage()">
         <mat-icon>add</mat-icon>
         Đổi hình ảnh
       </button>
       }
     </div>
     <div class="min-h-[18rem] rounded-xl">
-      @if (imageProccessing) {
+      @if (imageProccessing()) {
       <mat-progress-spinner
         mode="indeterminate"
         color="primary"
@@ -80,9 +52,9 @@
       } @else if (images.length) {
         <cnv-viewer [cnvMediaSrcs]="images" />
       } @else if (showUpload) {
-        <image-input [title]="editorDataService.editorData.questionBank.vcnv.cnvMediaSrcNames.length ? 'Thay ảnh chướng ngại vật' : 'Ảnh chướng ngại vật'"
-          [disabled]="!!hosted && (!hosted.canEdit() || !!hosted.held('settings'))" (imageChangeEvent)="handleCnvImage($event)" />
-      } @else if (editorDataService.editorData.questionBank.vcnv.cnvMediaSrcNames.length) {
+        <image-input [title]="data.questionBank.vcnv.cnvMediaSrcNames.length ? 'Thay ảnh chướng ngại vật' : 'Ảnh chướng ngại vật'"
+          [disabled]="!!hosted && !hosted.canEdit()" (imageChangeEvent)="handleCnvImage($event)" />
+      } @else if (data.questionBank.vcnv.cnvMediaSrcNames.length) {
         <app-empty-state icon="image_not_supported" title="Chưa thể hiển thị ảnh chướng ngại vật" />
       } @else {
         <app-empty-state icon="image" title="Chưa có ảnh chướng ngại vật" />
@@ -90,5 +62,4 @@
     </div>
   </div>
 </div>
-
 }

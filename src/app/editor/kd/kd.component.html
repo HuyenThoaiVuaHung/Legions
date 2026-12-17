@@ -1,74 +1,145 @@
-@if (this.editorDataService.editorData) { @if (
-this.editorDataService.editorData.matchData.matchVersion !== 23 ) {
-<div class="mb-3 flex flex-wrap items-center gap-4">
-  <span class="mat-label-large opacity-75">Phần thi</span>
-  <mat-form-field appearance="outline" subscriptSizing="dynamic">
-    <mat-select [(value)]="selectedO24Control">
-      <mat-option [value]="controlType.SINGLEPLAYER"> Cá nhân </mat-option>
-      <mat-option [value]="controlType.MULTIPLAYER"> Đối kháng </mat-option>
-    </mat-select>
-  </mat-form-field>
-  @if (this.selectedO24Control == this.controlType.SINGLEPLAYER) {
-  <span class="mat-label-large opacity-75">Thí sinh</span>
-  <mat-form-field appearance="outline" subscriptSizing="dynamic">
-    <mat-select [(value)]="selectedO24SingleplayerPlayerIndex">
-      @for (player of this.editorDataService.editorData.matchData.players; track
-      $index) {
-      <mat-option [value]="$index">
-        {{ player.name }}
-      </mat-option>
+@if (editorData; as data) {
+  @if (data.matchData.matchVersion !== 23) {
+    @let modePeers = selectedO24Control() === controlType.MULTIPLAYER ? multiPeers() : singlePeers();
+    <div class="mb-3 flex flex-wrap items-center gap-4">
+      <span class="mat-label-large opacity-75">Phần thi</span>
+      <div class="inline-flex items-center gap-2">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-select [value]="selectedO24Control()" (selectionChange)="onO24ControlChange($event.value)">
+            <mat-option [value]="controlType.SINGLEPLAYER">
+              <span class="inline-flex items-center gap-2">
+                <span>Cá nhân</span>
+                @let sPeers = singlePeers();
+                @if (sPeers.length) {
+                  <span class="inline-flex items-center -space-x-1" aria-hidden="true">
+                    @for (peer of sPeers.slice(0, 3); track peer.tabId) {
+                      <span
+                        class="w-2 h-2 rounded-full ring-1 ring-[var(--mat-sys-surface)]"
+                        [style.background-color]="collabColor(peer.colorIndex).bg"
+                      ></span>
+                    }
+                  </span>
+                }
+              </span>
+            </mat-option>
+            <mat-option [value]="controlType.MULTIPLAYER">
+              <span class="inline-flex items-center gap-2">
+                <span>Đối kháng</span>
+                @let mPeers = multiPeers();
+                @if (mPeers.length) {
+                  <span class="inline-flex items-center -space-x-1" aria-hidden="true">
+                    @for (peer of mPeers.slice(0, 3); track peer.tabId) {
+                      <span
+                        class="w-2 h-2 rounded-full ring-1 ring-[var(--mat-sys-surface)]"
+                        [style.background-color]="collabColor(peer.colorIndex).bg"
+                      ></span>
+                    }
+                  </span>
+                }
+              </span>
+            </mat-option>
+          </mat-select>
+        </mat-form-field>
+        @if (modePeers.length) {
+          <span class="inline-flex items-center -space-x-1" aria-hidden="true">
+            @for (peer of modePeers.slice(0, 3); track peer.tabId) {
+              <span
+                class="w-2.5 h-2.5 rounded-full ring-1 ring-[var(--mat-sys-surface)]"
+                [style.background-color]="collabColor(peer.colorIndex).bg"
+                [title]="peer.username"
+              ></span>
+            }
+          </span>
+        }
+      </div>
+      @if (selectedO24Control() === controlType.SINGLEPLAYER) {
+        @let curPlayerPeers = playerPeers(selectedO24SingleplayerPlayerIndex());
+        <span class="mat-label-large opacity-75">Thí sinh</span>
+        <div class="inline-flex items-center gap-2">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-select [value]="selectedO24SingleplayerPlayerIndex()" (selectionChange)="onO24PlayerChange($event.value)">
+              @for (player of data.matchData.players; track $index) {
+                @let pPeers = playerPeers($index);
+                <mat-option [value]="$index">
+                  <span class="inline-flex items-center gap-2">
+                    <span>{{ player.name }}</span>
+                    @if (pPeers.length) {
+                      <span class="inline-flex items-center -space-x-1" aria-hidden="true">
+                        @for (peer of pPeers.slice(0, 3); track peer.tabId) {
+                          <span
+                            class="w-2 h-2 rounded-full ring-1 ring-[var(--mat-sys-surface)]"
+                            [style.background-color]="collabColor(peer.colorIndex).bg"
+                          ></span>
+                        }
+                      </span>
+                    }
+                  </span>
+                </mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          @if (curPlayerPeers.length) {
+            <span class="inline-flex items-center -space-x-1" aria-hidden="true">
+              @for (peer of curPlayerPeers.slice(0, 3); track peer.tabId) {
+                <span
+                  class="w-2.5 h-2.5 rounded-full ring-1 ring-[var(--mat-sys-surface)]"
+                  [style.background-color]="collabColor(peer.colorIndex).bg"
+                  [title]="peer.username"
+                ></span>
+              }
+            </span>
+          }
+        </div>
       }
-    </mat-select>
-  </mat-form-field>
+    </div>
+  } @else if (data.matchData.matchVersion === 23) {
+    <div class="mb-3 flex flex-wrap items-center gap-3">
+      <span class="mat-label-large opacity-75">Gói câu hỏi</span>
+      @for (_ of [0, 1, 2]; track $index) {
+        @let pPeers = packPeers($index);
+        <button
+          mat-stroked-button
+          [disabled]="selectedO23QuestionPack() === $index"
+          (click)="changeO23QuestionPackIndex($index)"
+        >
+          <span class="inline-flex items-center gap-1.5">
+            <span>{{ 8 + $index * 4 }}</span>
+            @if (pPeers.length) {
+              <span class="inline-flex items-center -space-x-1" aria-hidden="true">
+                @for (peer of pPeers.slice(0, 3); track peer.tabId) {
+                  <span
+                    class="w-2 h-2 rounded-full ring-1 ring-[var(--mat-sys-surface)]"
+                    [style.background-color]="collabColor(peer.colorIndex).bg"
+                  ></span>
+                }
+              </span>
+            }
+          </span>
+        </button>
+      }
+    </div>
   }
-</div>
-} @else if(this.editorDataService.editorData.matchData.matchVersion == 23) {
-<div class="mb-3 flex flex-wrap items-center gap-3">
-  <span class="mat-label-large opacity-75">Gói câu hỏi</span>
-  @for (_ of [0,1,2]; track $index) {
-  <button
-    mat-stroked-button
-    [disabled]="this.selectedO23QuestionPack == $index"
-    (click)="changeO23QuestionPackIndex($index)"
-  >
-    {{ 8 + $index * 4 }}
-  </button>
-  }
-</div>
-}
-<div class="w-full h-max relative">
-  @if (this.editorDataService.editorData.matchData.matchVersion !== 23) {
-  @if(this.selectedO24Control === controlType.MULTIPLAYER){
-  <question-table
-    [questions]="
-      this.editorDataService.editorData.questionBank.kd.o24Questions![
-        controlType.MULTIPLAYER
-      ]
-    "
-    context="kd"
-    (questionsChangeEvent)="save()"
-  ></question-table>
-  } @else {
-  <question-table
-    [questions]="
-      this.editorDataService.editorData.questionBank.kd.o24Questions![
-        controlType.SINGLEPLAYER
-      ][selectedO24SingleplayerPlayerIndex]
-    "
-    context="kd"
-    (questionsChangeEvent)="save()"
-  ></question-table>
-  } } @else if (this.editorDataService.editorData.matchData.matchVersion === 23)
-  {
-  <question-table
-    [questions]="
-      this.editorDataService.editorData.questionBank.kd.o23Questions![
-        this.selectedO23QuestionPack
-      ]
-    "
-    context="kd"
-    (questionsChangeEvent)="save()"
-  ></question-table>
-  }
-</div>
+  <div class="w-full h-max relative">
+    @if (data.matchData.matchVersion !== 23) {
+      @if (selectedO24Control() === controlType.MULTIPLAYER) {
+        <question-table
+          [questions]="data.questionBank.kd.o24Questions![controlType.MULTIPLAYER]"
+          context="kd"
+          (questionsChangeEvent)="save()"
+        ></question-table>
+      } @else {
+        <question-table
+          [questions]="data.questionBank.kd.o24Questions![controlType.SINGLEPLAYER][selectedO24SingleplayerPlayerIndex()]"
+          context="kd"
+          (questionsChangeEvent)="save()"
+        ></question-table>
+      }
+    } @else if (data.matchData.matchVersion === 23) {
+      <question-table
+        [questions]="data.questionBank.kd.o23Questions![selectedO23QuestionPack()]"
+        context="kd"
+        (questionsChangeEvent)="save()"
+      ></question-table>
+    }
+  </div>
 }

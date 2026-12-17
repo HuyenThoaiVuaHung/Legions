@@ -2,13 +2,66 @@ import { Injectable, signal } from '@angular/core';
 import { io, Socket } from 'socket.io-client';
 import { STORAGE_KEYS } from '../constants';
 import { PublicRoom } from '../contracts/api';
-import { BankPresence } from '../contracts/bank';
+import {
+  BankActivityEvent,
+  BankActivityInput,
+  BankPresence,
+  BankPresenceState,
+} from '../contracts/bank';
 
 export enum ConnectionStatus {
   Disconnected = 'disconnected',
   Connecting = 'connecting',
   Connected = 'connected',
   Error = 'error',
+}
+
+export interface BankSocketHandle {
+  sendSyncStep1(stateVector: Uint8Array): void;
+  sendUpdate(update: Uint8Array, onAck?: (res: { ok: boolean; error?: string }) => void): void;
+  sendPresence(state: BankPresenceState): void;
+  sendActivity(input: BankActivityInput): void;
+  disconnect(): void;
+}
+
+export interface BankSocketHandlers {
+  onChanged: () => void;
+  onPresence: (peers: BankPresence[]) => void;
+  onStatus: (state: 'connected' | 'disconnected' | 'revoked') => void;
+  onSyncStep1: (sv: Uint8Array) => void;
+  onSyncStep2: (update: Uint8Array) => void;
+  onUpdate: (update: Uint8Array) => void;
+  onReset: (fullState: Uint8Array) => void;
+  onError: (message: string) => void;
+  onActivityInit: (events: BankActivityEvent[]) => void;
+  onActivityEvent: (event: BankActivityEvent) => void;
+}
+
+function toUint8Array(payload: unknown): Uint8Array | null {
+  if (payload instanceof Uint8Array) return payload;
+  if (payload instanceof ArrayBuffer) return new Uint8Array(payload);
+  if (ArrayBuffer.isView(payload)) {
+    return new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength);
+  }
+  if (
+    payload !== null &&
+    typeof payload === 'object' &&
+    'data' in payload &&
+    Array.isArray((payload as { data: unknown }).data)
+  ) {
+    return new Uint8Array((payload as { data: number[] }).data);
+  }
+  return null;
+}
+
+function toErrorMessage(payload: unknown): string {
+  if (typeof payload === 'string' && payload.trim()) return payload;
+  if (payload && typeof payload === 'object') {
+    const obj = payload as { error?: unknown; message?: unknown };
+    if (typeof obj.error === 'string' && obj.error.trim()) return obj.error;
+    if (typeof obj.message === 'string' && obj.message.trim()) return obj.message;
+  }
+  return 'Lỗi đồng bộ dữ liệu.';
 }
 
 /**
@@ -60,21 +113,86 @@ export class NetworkService {
   watchRooms(url: string, handler: (rooms: PublicRoom[]) => void): () => void {
     const lobby = io(url || window.location.origin, { auth: { lobby: true } });
     lobby.on('rooms-list', handler);
-    return () => { lobby.removeAllListeners(); lobby.disconnect(); };
+    return () => {
+      lobby.removeAllListeners();
+      lobby.disconnect();
+    };
   }
 
   /** Authoring has its own account-authenticated connection, independent of live rooms. */
-  watchBank(setId: string, tabId: string, changed: () => void, presence: (peers: BankPresence[]) => void, status: (state: 'connected' | 'disconnected' | 'revoked') => void): () => void {
+  watchBank(setId: string, tabId: string, handlers: BankSocketHandlers): BankSocketHandle {
     const socket = io(`${this.apiBase() || window.location.origin}/bank`, {
       auth: { token: localStorage.getItem(STORAGE_KEYS.accountToken), setId, tabId },
     });
-    socket.on('changed', changed);
-    socket.on('presence', presence);
-    socket.on('connect', () => status('connected'));
-    socket.on('disconnect', () => status('disconnected'));
-    socket.on('connect_error', () => status('disconnected'));
-    socket.on('access-revoked', () => { status('revoked'); socket.disconnect(); });
-    return () => { socket.removeAllListeners(); socket.disconnect(); };
+
+    socket.on('changed', () => handlers.onChanged());
+    socket.on('presence', (peers: BankPresence[]) => {
+      if (Array.isArray(peers)) handlers.onPresence(peers);
+    });
+    socket.on('connect', () => handlers.onStatus('connected'));
+    socket.on('disconnect', () => handlers.onStatus('disconnected'));
+    socket.on('connect_error', () => handlers.onStatus('disconnected'));
+    socket.on('access-revoked', () => {
+      handlers.onStatus('revoked');
+      socket.disconnect();
+    });
+
+    socket.on('yjs:sync-step1', (payload: unknown) => {
+      const sv = toUint8Array(payload);
+      if (sv) handlers.onSyncStep1(sv);
+    });
+    socket.on('yjs:sync-step2', (payload: unknown) => {
+      const update = toUint8Array(payload);
+      if (update) handlers.onSyncStep2(update);
+    });
+    socket.on('yjs:update', (payload: unknown) => {
+      const update = toUint8Array(payload);
+      if (update) handlers.onUpdate(update);
+    });
+    socket.on('yjs:reset', (payload: unknown) => {
+      const fullState = toUint8Array(payload);
+      if (fullState) handlers.onReset(fullState);
+    });
+    socket.on('yjs:error', (payload: unknown) => {
+      handlers.onError(toErrorMessage(payload));
+    });
+
+    socket.on('activity:init', (events: BankActivityEvent[]) => {
+      if (Array.isArray(events)) handlers.onActivityInit(events);
+    });
+    socket.on('activity:event', (event: BankActivityEvent) => {
+      if (event && typeof event === 'object') handlers.onActivityEvent(event);
+    });
+
+    return {
+      sendSyncStep1: (stateVector: Uint8Array) => {
+        socket.emit('yjs:sync-step1', stateVector);
+      },
+      sendUpdate: (update: Uint8Array, onAck?: (res: { ok: boolean; error?: string }) => void) => {
+        if (onAck) {
+          socket.emit('yjs:update', update, (res: unknown) => {
+            if (res && typeof res === 'object' && 'ok' in res) {
+              const r = res as { ok: boolean; error?: string };
+              onAck({ ok: Boolean(r.ok), error: typeof r.error === 'string' ? r.error : undefined });
+            } else {
+              onAck({ ok: true });
+            }
+          });
+        } else {
+          socket.emit('yjs:update', update);
+        }
+      },
+      sendPresence: (state: BankPresenceState) => {
+        socket.emit('presence:update', state);
+      },
+      sendActivity: (input: BankActivityInput) => {
+        socket.emit('activity:push', input);
+      },
+      disconnect: () => {
+        socket.removeAllListeners();
+        socket.disconnect();
+      },
+    };
   }
 
   closeRoomSocket(): void {

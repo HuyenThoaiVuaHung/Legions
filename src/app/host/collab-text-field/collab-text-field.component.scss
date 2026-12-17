@@ -1,0 +1,64 @@
+:host {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.collab-field {
+  border: 1px solid transparent;
+
+  &:hover:not(.collab-field-disabled):not(.collab-field-editing) {
+    border-color: var(--mat-sys-outline-variant);
+    background: color-mix(in srgb, var(--mat-sys-surface-container-high) 45%, transparent);
+  }
+}
+
+.collab-field-editing {
+  border-color: var(--mat-sys-primary);
+  background: var(--mat-sys-surface-container-low);
+}
+
+.collab-field-remote:not(.collab-field-editing) {
+  border-color: var(--collab-ring);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--collab-ring) 35%, transparent);
+}
+
+.collab-text {
+  font: inherit;
+  line-height: 1.45;
+  letter-spacing: inherit;
+  word-break: break-word;
+}
+
+.collab-input {
+  caret-color: var(--mat-sys-primary);
+}
+
+.collab-mirror {
+  color: transparent;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+.collab-caret {
+  height: 1.15em;
+  vertical-align: text-bottom;
+  border-left: 2px solid var(--caret-bg);
+}
+
+.collab-flag {
+  left: -2px;
+  bottom: calc(100% + 1px);
+  border-radius: 4px 4px 4px 0;
+  background: var(--caret-bg);
+  color: var(--caret-fg);
+}
+
+.collab-typing {
+  animation: collab-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes collab-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
+}

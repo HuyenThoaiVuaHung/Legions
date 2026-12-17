@@ -1,4 +1,4 @@
-@if (editorDataService.editorData) {
+@if (editorData) {
   @let hosted = editorDataService.hosted;
   @let list = questions;
   @let idx = activeIndex;
@@ -6,13 +6,26 @@
 <div class="mb-3 flex flex-wrap items-center gap-3">
   <span class="mat-label-large opacity-75">Câu hỏi số</span>
   @for (q of list; track q.bankId ?? $index; let questionIndex = $index) {
-  <button
-    mat-stroked-button
-    [disabled]="idx === questionIndex"
-    (click)="selectedQuestionIndex = questionIndex; mediaError = ''"
-  >
-    {{ questionIndex + 1 }}
-  </button>
+    @let subPeers = presence?.peersForSubTab('tt', 'q-' + questionIndex) ?? [];
+    <button
+      mat-stroked-button
+      [disabled]="idx === questionIndex"
+      (click)="selectQuestion(questionIndex)"
+    >
+      <span class="inline-flex items-center gap-1.5">
+        <span>{{ questionIndex + 1 }}</span>
+        @if (subPeers.length) {
+          <span class="inline-flex items-center -space-x-1" aria-hidden="true">
+            @for (peer of subPeers.slice(0, 3); track peer.tabId) {
+              <span
+                class="w-2 h-2 rounded-full ring-1 ring-[var(--mat-sys-surface)]"
+                [style.background-color]="collabColor(peer.colorIndex).bg"
+              ></span>
+            }
+          </span>
+        }
+      </span>
+    </button>
   }
   @if (showUpload) {
     <button
@@ -28,7 +41,7 @@
       <button
         mat-button
         type="button"
-        [disabled]="!!hosted && (!hosted.canEdit() || !!hosted.held(list[idx].bankId ?? ''))"
+        [disabled]="!!hosted && !hosted.canEdit()"
         (click)="removeQuestion()"
       >
         <mat-icon>delete</mat-icon>
@@ -47,54 +60,49 @@
     }
   </app-empty-state>
 } @else {
-<div class="flex flex-col gap-3">
   @let current = list[idx];
-  @let uploadDisabled = !!hosted && (!hosted.canEdit() || !!hosted.held(current.bankId ?? ''));
-  @if (hosted?.held(current.bankId ?? ''); as holder) { <p role="status">{{ holder }} đang chỉnh sửa.</p> }
-  @if (mediaError) { <p role="alert" class="text-sm text-[var(--mat-sys-error)]">{{ mediaError }}</p> }
+  @let uploadDisabled = !!hosted && !hosted.canEdit();
+<div class="flex flex-col gap-3" [collabAnchor]="current.bankId ?? ''">
+  @if (mediaError()) { <p role="alert" class="text-sm text-[var(--mat-sys-error)]">{{ mediaError() }}</p> }
   <div class="h-max w-full flex flex-wrap justify-between gap-4">
-    <div class="flex flex-col gap-2">
+    <div class="flex flex-col gap-2 min-w-0 flex-1">
       <div class="flex flex-wrap items-baseline gap-2">
         <span class="mat-label-large opacity-75">Câu hỏi:</span>
-        <inline-edit #questionField [enabled]="canEditQuestion" (save)="saveField()" (cancel)="hosted?.finish()">
-          <ng-template inlineView>
-            @if (hosted && hosted.canEdit() && !hosted.held(current.bankId ?? '')) {
-              <button type="button" class="mat-body-large bg-transparent border-0 p-0 text-inherit cursor-pointer underline decoration-dotted underline-offset-4" (click)="openField(questionField)">{{ current.question || 'Nhập câu hỏi' }}</button>
-            } @else { <span class="mat-body-large">{{ current.question || (hosted ? '—' : 'Nhập câu hỏi') }}</span> }
-          </ng-template>
-          <ng-template inlineEdit>
-            <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <input
-                matInput
-                (blur)="questionField.editMode() && questionField.saveEdit()"
-                (keydown.enter)="$event.preventDefault(); questionField.saveEdit()"
-                (keydown.escape)="questionField.cancelEdit()"
-                [(ngModel)]="current.question"
-              />
-            </mat-form-field>
-          </ng-template>
-        </inline-edit>
+        <app-collab-text-field
+          class="min-w-48 flex-1"
+          [yText]="hosted ? hosted.getQuestionYText(current.bankId ?? '', 'question') : null"
+          [value]="current.question"
+          (valueChange)="onOfflineFieldChange(current, 'question', $event)"
+          (committed)="onOfflineCommit()"
+          [anchorId]="current.bankId ?? ''"
+          field="question"
+          placeholder="Nhập câu hỏi"
+          [emptyText]="hosted && !hosted.canEdit() ? '—' : 'Nhập câu hỏi'"
+          [disabled]="!!hosted && !hosted.canEdit()"
+          [ariaLabel]="'Câu hỏi Tăng tốc ' + (idx + 1)"
+          displayClass="mat-body-large"
+          activityRoute="tt"
+          [activitySummary]="'sửa Câu ' + (idx + 1) + ' Tăng tốc'"
+        />
       </div>
       <div class="flex flex-wrap items-baseline gap-2">
         <span class="mat-label-large opacity-75">Đáp án:</span>
-        <inline-edit #answerField [enabled]="canEditQuestion" (save)="saveField()" (cancel)="hosted?.finish()">
-          <ng-template inlineView>
-            @if (hosted && hosted.canEdit() && !hosted.held(current.bankId ?? '')) {
-              <button type="button" class="mat-body-large bg-transparent border-0 p-0 text-inherit cursor-pointer underline decoration-dotted underline-offset-4" (click)="openField(answerField)">{{ current.answer || 'Nhập đáp án' }}</button>
-            } @else { <span class="mat-body-large">{{ current.answer || (hosted ? '—' : 'Nhập đáp án') }}</span> }
-          </ng-template>
-          <ng-template inlineEdit>
-            <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <input
-                matInput
-                (blur)="answerField.editMode() && answerField.saveEdit()"
-                (keydown.enter)="$event.preventDefault(); answerField.saveEdit()"
-                (keydown.escape)="answerField.cancelEdit()"
-                [(ngModel)]="current.answer"
-              />
-            </mat-form-field>
-          </ng-template>
-        </inline-edit>
+        <app-collab-text-field
+          class="min-w-48 flex-1"
+          [yText]="hosted ? hosted.getQuestionYText(current.bankId ?? '', 'answer') : null"
+          [value]="current.answer"
+          (valueChange)="onOfflineFieldChange(current, 'answer', $event)"
+          (committed)="onOfflineCommit()"
+          [anchorId]="current.bankId ?? ''"
+          field="answer"
+          placeholder="Nhập đáp án"
+          [emptyText]="hosted && !hosted.canEdit() ? '—' : 'Nhập đáp án'"
+          [disabled]="!!hosted && !hosted.canEdit()"
+          [ariaLabel]="'Đáp án Tăng tốc ' + (idx + 1)"
+          displayClass="mat-body-large"
+          activityRoute="tt"
+          [activitySummary]="'sửa đáp án Câu ' + (idx + 1) + ' Tăng tốc'"
+        />
       </div>
     </div>
     <div class="flex flex-wrap items-start gap-3">
