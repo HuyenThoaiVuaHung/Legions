@@ -14,10 +14,11 @@
   <div class="text-3xl flex-1 min-w-0 min-h-0 flex flex-col gap-3">
     @if (answerImageUrl(); as src) {
       <img [src]="src" class="disablePointerActions questionBox object-contain w-full min-h-0 flex-1" />
-    } @else if (currentQuestion()?.type === 'video' && videoUrl(); as src) {
+    } @else if (currentQuestion()?.type === 'video' && videoFile(); as file) {
       <stage-video-player
         class="questionBox z-10 w-full min-h-0 flex-1"
-        [src]="src"
+        [src]="videoUrl() ?? ''"
+        [mediaFile]="file"
         target="tt"
         [poster]="media.placeholder"
         [allowRemoteFullscreen]="session.role() === Role.Viewer"

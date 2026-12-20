@@ -136,6 +136,7 @@ if (full) {
 
 if (runE2e) {
   runStep('Two-tab headless Chrome collab E2E', legionRoot, 'node scripts/e2e-collab.mjs');
+  runStep('Two-tab headless Chrome preload + MSE E2E', legionRoot, 'node scripts/e2e-preload-mse.mjs');
 }
 
 if (failures > 0) {

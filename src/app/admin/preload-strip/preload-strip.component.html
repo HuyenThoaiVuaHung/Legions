@@ -1,0 +1,47 @@
+@if (visible() && summary(); as s) {
+  <div class="preload-strip" role="status" aria-live="polite">
+    <div class="preload-head">
+      <mat-icon class="preload-icon" [class.is-ready]="allConnectedReady()">
+        {{ s.packaging ? 'lock_clock' : allConnectedReady() ? 'verified' : 'cloud_sync' }}
+      </mat-icon>
+      @if (s.packaging) {
+        <span class="preload-label">Đang mã hóa media bảo mật...</span>
+      } @else {
+        <span class="preload-label">
+          Tải sẵn media ({{ s.totalAssets }} tệp, {{ totalSizeLabel() }})
+        </span>
+      }
+    </div>
+
+    @if (s.packaging) {
+      <mat-progress-bar mode="indeterminate" class="preload-bar"></mat-progress-bar>
+    } @else {
+      <div class="preload-seats">
+        @for (seat of seats(); track seat.index) {
+          <span
+            class="seat-pill"
+            [class.is-ready]="seat.connected && seat.ready"
+            [class.is-loading]="seat.connected && !seat.ready && !seat.failed"
+            [class.is-failed]="seat.connected && seat.failed"
+            [class.is-offline]="!seat.connected"
+            [matTooltip]="seat.tooltip"
+          >
+            <span>{{ seat.label }}</span>
+            <span>{{ seat.connected ? seat.percent + '%' : 'Chưa vào' }}</span>
+          </span>
+        }
+        @if (s.viewersTotal > 0) {
+          <span
+            class="seat-pill"
+            [class.is-ready]="s.viewersReady >= s.viewersTotal"
+            [class.is-loading]="s.viewersReady < s.viewersTotal"
+            [matTooltip]="'Màn hình khán giả đã tải sẵn: ' + s.viewersReady + '/' + s.viewersTotal"
+          >
+            <span>Khán giả</span>
+            <span>{{ s.viewersReady }}/{{ s.viewersTotal }}</span>
+          </span>
+        }
+      </div>
+    }
+  </div>
+}

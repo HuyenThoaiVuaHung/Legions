@@ -1,14 +1,21 @@
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Role, TokenPayload, JoinRoomResponse } from '../contracts/api';
-import { LiveStateSnapshot, MatchState, SoundboardStateUpdate } from '../contracts/game';
+import {
+  LiveStateSnapshot,
+  MatchState,
+  RoomPreloadSummary,
+  SoundboardStateUpdate,
+} from '../contracts/game';
 import { PLAYER_ROUTE_BY_POSITION, STORAGE_KEYS } from '../constants';
 import { TokenStore } from './token.store';
 import { ApiService } from './api.service';
 import { ConfigService, PublicConfig } from './config.service';
+import { MediaPreloadService } from './media-preload.service';
 import { ConnectionStatus, NetworkService } from './network.service';
 
 const MATCH_UPDATE_EVENT = 'update-match-data';
+const MEDIA_TICKET_REFRESH_MS = 20 * 60 * 1000;
 
 /**
  * Session state: who we are, the live match, and position-driven navigation.
@@ -18,9 +25,12 @@ const MATCH_UPDATE_EVENT = 'update-match-data';
 export class SessionService {
   private readonly api = inject(ApiService);
   private readonly config = inject(ConfigService);
+  private readonly mediaPreload = inject(MediaPreloadService);
   private readonly network = inject(NetworkService);
   private readonly router = inject(Router);
   private readonly tokens = inject(TokenStore);
+  private mediaTicketTimer: ReturnType<typeof setInterval> | null = null;
+  private socketUnsubs: Array<() => void> = [];
 
   /** Settles once the saved server is connected and the stored token's identity restored; guards wait on it so a refresh keeps the session. */
   readonly ready: Promise<void>;
@@ -39,6 +49,8 @@ export class SessionService {
   readonly liveState = signal<LiveStateSnapshot | null>(null);
   readonly waitingScreenLocked = signal(false);
   readonly soundboardState = signal<SoundboardStateUpdate | null>(null);
+  readonly mediaTicket = signal<string | null>(null);
+  readonly preloadSummary = signal<RoomPreloadSummary | null>(null);
 
   readonly role = computed<Role | null>(() => this.identity()?.roleId ?? null);
   readonly playerIndex = computed(() => this.identity()?.index ?? null);
@@ -80,6 +92,7 @@ export class SessionService {
       this.identity.set(null);
     }
     this.serverReady.set(false);
+    this.stopMediaSupport();
     this.network.closeRoomSocket();
     this.identity.set(null);
     this.match.set(null);
@@ -134,6 +147,7 @@ export class SessionService {
   async enterRoomCode(code: string): Promise<boolean> {
     if (this.tokens.code() === code && this.identity()) return true;
     this.tokens.use(code);
+    this.stopMediaSupport();
     this.identity.set(null);
     this.match.set(null);
     this.liveState.set(null);
@@ -150,11 +164,17 @@ export class SessionService {
     return true;
   }
 
-  async acceptRoomSession(response: JoinRoomResponse | { token: string; roleId: Role; index?: number; roomId?: string }, code?: string): Promise<void> {
+  async acceptRoomSession(
+    response:
+      | JoinRoomResponse
+      | { token: string; roleId: Role; index?: number; roomId?: string; mediaTicket?: string },
+    code?: string,
+  ): Promise<void> {
     this.roomExpiring.set(null);
     if (code) this.tokens.use(code);
     this.tokens.set(response.token);
     this.identity.set({ roleId: response.roleId, index: response.index, roomId: response.roomId });
+    this.mediaTicket.set(response.mediaTicket ?? null);
     await this.loadRoom(response.token);
   }
 
@@ -162,21 +182,28 @@ export class SessionService {
     this.liveState.set(null);
     this.waitingScreenLocked.set(false);
     this.soundboardState.set(null);
+    this.preloadSummary.set(null);
+    this.stopMediaSupport(true);
+    this.clearSocketListeners();
     let hasConnectedOnce = false;
     this.network.connect(this.network.serverUrl(), token);
-    this.network.on<[MatchState]>(MATCH_UPDATE_EVENT, (match) => this.match.set(match));
-    this.network.on<[LiveStateSnapshot]>('live-state', (snapshot) => this.applyLiveState(snapshot));
-    this.network.on<[boolean]>('waiting-screen-lock', (locked) => this.waitingScreenLocked.set(locked));
-    this.network.on<[SoundboardStateUpdate]>('soundboard-state', (update) => this.soundboardState.set(update));
-    this.network.on<[PublicConfig]>('update-config', (config) => this.config.apply(config));
-    this.network.on<[]>('connect', () => {
-      if (hasConnectedOnce) {
-        // Reconnected after a drop: re-sync match state (server pushes fresh live-state automatically).
-        void this.api.getMatch().then((m) => this.match.set(m)).catch(() => undefined);
-      }
-      hasConnectedOnce = true;
-    });
+    this.socketUnsubs.push(
+      this.network.on<[MatchState]>(MATCH_UPDATE_EVENT, (match) => this.match.set(match)),
+      this.network.on<[LiveStateSnapshot]>('live-state', (snapshot) => this.applyLiveState(snapshot)),
+      this.network.on<[boolean]>('waiting-screen-lock', (locked) => this.waitingScreenLocked.set(locked)),
+      this.network.on<[SoundboardStateUpdate]>('soundboard-state', (update) => this.soundboardState.set(update)),
+      this.network.on<[RoomPreloadSummary]>('media-preload-summary', (summary) => this.preloadSummary.set(summary)),
+      this.network.on<[PublicConfig]>('update-config', (config) => this.config.apply(config)),
+      this.network.on<[]>('connect', () => {
+        if (hasConnectedOnce) {
+          // Reconnected after a drop: re-sync match state (server pushes fresh live-state automatically).
+          void this.api.getMatch().then((m) => this.match.set(m)).catch(() => undefined);
+        }
+        hasConnectedOnce = true;
+      }),
+    );
     this.watchRoomExpiry();
+    this.startMediaSupport();
     await this.config.load();
     await Promise.all([
       this.api.getMatch().then((m) => this.match.set(m)).catch(() => this.match.set(null)),
@@ -194,6 +221,12 @@ export class SessionService {
     if (snapshot.soundboard) {
       this.soundboardState.set({ state: snapshot.soundboard, serverTime: snapshot.serverTime });
     }
+    if (snapshot.preload) {
+      this.preloadSummary.set(snapshot.preload);
+    }
+    if (snapshot.mediaKeys && snapshot.mediaKeys.length > 0) {
+      this.mediaPreload.applyKeyGrants(snapshot.mediaKeys);
+    }
   }
 
   /**
@@ -205,10 +238,12 @@ export class SessionService {
     const wasAuthenticated = this.token !== null || this.identity() !== null;
     if (!wasAuthenticated) return;
     this.clearToken();
+    this.stopMediaSupport();
     this.identity.set(null);
     this.waitingScreenLocked.set(false);
     this.soundboardState.set(null);
     this.roomExpiring.set(null);
+    this.clearSocketListeners();
     if (this.multiRoom()) {
       this.network.closeRoomSocket();
       this.match.set(null);
@@ -218,12 +253,17 @@ export class SessionService {
     const url = this.network.serverUrl();
     if (url) {
       this.network.connect(url);
-      this.network.on<[MatchState]>(MATCH_UPDATE_EVENT, (match) => this.match.set(match));
+      this.socketUnsubs.push(
+        this.network.on<[MatchState]>(MATCH_UPDATE_EVENT, (match) => this.match.set(match)),
+      );
+      this.mediaPreload.start();
     }
   }
 
   disconnect(): void {
     this.clearToken();
+    this.stopMediaSupport();
+    this.clearSocketListeners();
     this.identity.set(null);
     this.waitingScreenLocked.set(false);
     this.soundboardState.set(null);
@@ -233,16 +273,51 @@ export class SessionService {
     this.network.disconnect();
   }
 
+  private clearSocketListeners(): void {
+    for (const off of this.socketUnsubs) off();
+    this.socketUnsubs = [];
+  }
+
   private clearToken(): void {
     this.tokens.clear();
   }
 
   private watchRoomExpiry(): void {
-    this.network.on<[{ expiresAt: number }]>('room-expiring', ({ expiresAt }) => this.roomExpiring.set(expiresAt));
+    this.socketUnsubs.push(
+      this.network.on<[{ expiresAt: number }]>('room-expiring', ({ expiresAt }) => this.roomExpiring.set(expiresAt)),
+    );
+  }
+
+  private startMediaSupport(): void {
+    const role = this.role();
+    if (role === Role.Admin || role === Role.Mc) {
+      if (!this.mediaTicket() && this.token) {
+        void this.refreshIdentityFromToken().catch(() => undefined);
+      }
+      this.mediaTicketTimer = setInterval(() => {
+        void this.refreshIdentityFromToken().catch(() => undefined);
+      }, MEDIA_TICKET_REFRESH_MS);
+    } else {
+      this.mediaPreload.start();
+    }
+  }
+
+  private stopMediaSupport(keepTicket = false): void {
+    if (this.mediaTicketTimer) {
+      clearInterval(this.mediaTicketTimer);
+      this.mediaTicketTimer = null;
+    }
+    if (!keepTicket) {
+      this.mediaTicket.set(null);
+    }
+    this.preloadSummary.set(null);
+    this.mediaPreload.stop();
   }
 
   private async refreshIdentityFromToken(): Promise<void> {
     if (!this.token) return;
-    this.identity.set(await this.api.session());
+    const res = await this.api.session();
+    this.identity.set({ roleId: res.roleId, index: res.index, roomId: res.roomId });
+    this.mediaTicket.set(res.mediaTicket ?? null);
   }
 }

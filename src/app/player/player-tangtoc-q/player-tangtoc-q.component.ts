@@ -67,10 +67,14 @@ export class PlayerTangtocQComponent {
     return this.media.resolve('tt', q.questionImage);
   });
 
-  protected readonly videoUrl = computed(() => {
+  protected readonly videoFile = computed(() => {
     const q = this.currentQuestion();
-    if (!q || q.type !== 'video' || !q.videoFile) return null;
-    return this.media.resolve('tt', q.videoFile);
+    return q?.type === 'video' && q.videoFile ? q.videoFile : null;
+  });
+
+  protected readonly videoUrl = computed(() => {
+    const file = this.videoFile();
+    return file ? this.media.resolve('tt', file) : null;
   });
 
   protected readonly disabledAnswerBox = computed(() => !this.clock.main.running());

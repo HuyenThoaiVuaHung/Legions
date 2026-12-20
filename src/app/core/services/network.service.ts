@@ -71,6 +71,7 @@ function toErrorMessage(payload: unknown): string {
 @Injectable({ providedIn: 'root' })
 export class NetworkService {
   private socketRef: Socket | null = null;
+  private readonly listeners = new Map<string, Set<(...args: unknown[]) => void>>();
 
   readonly status = signal(ConnectionStatus.Disconnected);
   readonly serverUrl = signal(localStorage.getItem(STORAGE_KEYS.serverUrl) ?? '');
@@ -91,6 +92,11 @@ export class NetworkService {
       auth: token ? { token } : undefined,
     });
     this.socketRef = socket;
+    for (const [event, handlers] of this.listeners) {
+      for (const handler of handlers) {
+        socket.on(event, handler);
+      }
+    }
 
     socket.on('connect', () => {
       this.status.set(ConnectionStatus.Connected);
@@ -207,10 +213,24 @@ export class NetworkService {
     localStorage.removeItem(STORAGE_KEYS.serverUrl);
   }
 
-  /** Subscribe to a server event. Returns an unsubscribe function. */
+  /** Subscribe to a server event across socket (re)connections. Returns an unsubscribe function. */
   on<T extends unknown[]>(event: string, handler: (...args: T) => void): () => void {
-    this.socketRef?.on(event, handler as (...args: unknown[]) => void);
-    return () => this.socketRef?.off(event, handler as (...args: unknown[]) => void);
+    const fn = handler as (...args: unknown[]) => void;
+    let handlers = this.listeners.get(event);
+    if (!handlers) {
+      handlers = new Set();
+      this.listeners.set(event, handlers);
+    }
+    handlers.add(fn);
+    this.socketRef?.on(event, fn);
+    return () => {
+      const current = this.listeners.get(event);
+      if (current) {
+        current.delete(fn);
+        if (current.size === 0) this.listeners.delete(event);
+      }
+      this.socketRef?.off(event, fn);
+    };
   }
 
   emit(event: string, ...args: unknown[]): void {

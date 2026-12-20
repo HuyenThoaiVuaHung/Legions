@@ -22,6 +22,8 @@
   </div>
 }
 
+<app-preload-strip />
+
 <div class="flex-1 min-h-0 px-4 pb-4 box-border grid grid-rows-[minmax(0,1fr)] gap-3 transition-[grid-template-columns] duration-200" [style.grid-template-columns]="menuOpen() ? '14rem minmax(0,1fr)' : '4rem minmax(0,1fr)'">
   <mat-nav-list class="side-nav min-h-0" [class.collapsed]="!menuOpen()" aria-label="Menu quản trị">
     <button

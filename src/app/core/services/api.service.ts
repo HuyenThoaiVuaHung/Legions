@@ -16,6 +16,7 @@ import {
   MatchPosition,
   MatchState,
   Player,
+  PreloadManifest,
   RoundDataMap,
   RoundKind,
   SoundboardClip,
@@ -90,6 +91,10 @@ export class ApiService {
 
   getLiveState(): Promise<LiveStateSnapshot> {
     return firstValueFrom(this.http.get<LiveStateSnapshot>(this.url(API_PATHS.matchLiveState)));
+  }
+
+  getPreloadManifest(): Promise<PreloadManifest> {
+    return firstValueFrom(this.http.get<PreloadManifest>(this.url(API_PATHS.preloadManifest)));
   }
 
   setPosition(position: MatchPosition): Promise<MatchState> {

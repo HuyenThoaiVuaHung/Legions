@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatFabButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
@@ -53,8 +53,20 @@ export class PlayerVedichComponent {
   protected readonly stealingPlayerIndex = signal(-1);
   protected readonly buttonDisabled = signal(true);
 
-  protected readonly videoUrl = signal<string | null>(null);
-  protected readonly imageUrl = signal<string | null>(null);
+  protected readonly videoFile = computed(() => {
+    const q = this.currentQuestion();
+    return q?.type === 'V' && q.mediaFile ? q.mediaFile : null;
+  });
+
+  protected readonly videoUrl = computed(() => {
+    const file = this.videoFile();
+    return file ? this.media.resolve('vd', file) : null;
+  });
+
+  protected readonly imageUrl = computed(() => {
+    const q = this.currentQuestion();
+    return q?.type === 'I' && q.mediaFile ? this.media.resolve('vd', q.mediaFile) : null;
+  });
 
   private audio: HTMLAudioElement | null = null;
   private audioFile: string | null = null;
@@ -100,23 +112,15 @@ export class PlayerVedichComponent {
 
   private onQuestion(question: VdQuestion | null): void {
     this.currentQuestion.set(question);
-    this.videoUrl.set(null);
-    this.imageUrl.set(null);
     if (!question) {
       this.stopQuestionAudio();
       return;
     }
 
-    if (question.type === 'V') {
-      this.stopQuestionAudio();
-      this.videoUrl.set(this.media.resolve('vd', question.mediaFile));
-    } else if (question.type === 'A' && question.mediaFile) {
+    if (question.type === 'A' && question.mediaFile) {
       if (this.audioFile !== question.mediaFile) {
         this.startQuestionAudio(question.mediaFile);
       }
-    } else if (question.type === 'I') {
-      this.stopQuestionAudio();
-      this.imageUrl.set(this.media.resolve('vd', question.mediaFile));
     } else {
       this.stopQuestionAudio();
     }
@@ -125,11 +129,14 @@ export class PlayerVedichComponent {
   private startQuestionAudio(file: string): void {
     this.stopQuestionAudio();
     this.audioFile = file;
-    const audio = new Audio(this.media.resolve('vd', file));
-    this.audio = audio;
-    audio.load();
-    void audio.play().catch(() => {
-      if (this.audio === audio) this.pendingAudioFile = file;
+    void this.media.resolveAudioUrl('vd', file).then((url) => {
+      if (this.audioFile !== file) return;
+      const audio = new Audio(url);
+      this.audio = audio;
+      audio.load();
+      void audio.play().catch(() => {
+        if (this.audio === audio) this.pendingAudioFile = file;
+      });
     });
   }
 

@@ -14,6 +14,7 @@ import { MatchPosition } from '../core/contracts/game';
 import { ApiService } from '../core/services/api.service';
 import { NetworkService } from '../core/services/network.service';
 import { SessionService } from '../core/services/session.service';
+import { PreloadStripComponent } from './preload-strip/preload-strip.component';
 import { SoundboardDockComponent } from './soundboard-dock/soundboard-dock.component';
 
 interface NavItem {
@@ -56,6 +57,7 @@ const SECTION_BY_SEGMENT: Record<string, string> = {
     MatListItem,
     MatListItemIcon,
     MatListItemTitle,
+    PreloadStripComponent,
     SoundboardDockComponent,
   ],
 })

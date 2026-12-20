@@ -1,21 +1,54 @@
-<div class="disablePointerActions overflow-hidden w-screen h-screen flex items-center justify-center p-8 box-border">
-  <div class="grid grid-cols-4 gap-6 w-full max-w-7xl">
-    @for (player of session.match()?.players ?? []; track $index) {
-      <div class="score-card relative aspect-[3/4] rounded-2xl overflow-hidden shadow-2xl flex flex-col justify-end">
-        <img
-          class="absolute inset-0 w-full h-full object-cover"
-          [src]="assets.image('contestants/' + ($index + 1) + '.png')"
-          [alt]="player.name"
-          (error)="$any($event.target).src.includes('placeholder') || ($any($event.target).src = assets.brand('placeholder'))"
-        />
-        <div class="score-scrim absolute inset-0"></div>
-        <div class="relative z-10 p-6 flex flex-col gap-2 text-left">
-          <span class="score-name text-3xl xl:text-4xl font-semibold leading-tight truncate">
-            {{ player.name }}
-          </span>
-          <span class="score-value text-6xl xl:text-7xl font-bold tabular-nums leading-none">
-            {{ player.score }}
-          </span>
+<div class="podium-scene disablePointerActions w-full h-full box-border overflow-hidden grid">
+  <header class="podium-masthead flex items-baseline justify-between gap-8">
+    <div class="flex items-baseline gap-5 min-w-0">
+      <span class="legion-wordmark font-extrabold leading-none shrink-0">Legion</span>
+      @if (matchName(); as name) {
+        <span class="masthead-sep shrink-0" aria-hidden="true"></span>
+        <span class="masthead-match font-medium truncate">{{ name }}</span>
+      }
+    </div>
+    <span class="masthead-right font-medium shrink-0 whitespace-nowrap">Tổng kết điểm</span>
+  </header>
+
+  <div
+    class="podium-skyline box-border grid items-end w-full h-full min-h-0"
+    [style.--podium-cols]="podiumEntries().length || 4"
+  >
+    @for (entry of podiumEntries(); track entry.player.id; let idx = $index) {
+      <div
+        class="podium-col relative h-full flex flex-col justify-end"
+        [class.is-leader]="entry.isLeader"
+        [attr.data-tier]="entry.rank"
+        [style.--i]="idx"
+      >
+        <div class="podium-perched flex items-baseline justify-between gap-3 overflow-hidden">
+          <span class="podium-score font-black tabular-nums">{{ shownScore(entry.player) }}</span>
+          @if (entry.gapLabel) {
+            <span class="podium-gap font-semibold whitespace-nowrap tabular-nums">{{ entry.gapLabel }}</span>
+          }
+        </div>
+
+        <div
+          class="podium-block relative w-full flex flex-col justify-between box-border overflow-hidden"
+          [style.--step-h]="(entered() ? entry.stepHeightPct : 14) + '%'"
+        >
+          @if (entry.imageUrl; as src) {
+            <img
+              class="podium-photo absolute inset-0 w-full h-full object-cover object-top"
+              [src]="src"
+              [alt]="entry.player.name"
+              (error)="$any($event.target).style.display = 'none'"
+            />
+            <div class="podium-scrim absolute inset-0" aria-hidden="true"></div>
+          }
+
+          <div class="relative z-10 flex items-baseline justify-between gap-3">
+            <span class="podium-rank font-extrabold leading-none tabular-nums">
+              {{ allZero() ? formatOrder(entry.player.id) : formatOrder(entry.rank) }}
+            </span>
+          </div>
+
+          <span class="podium-name relative z-10 font-bold">{{ entry.player.name }}</span>
         </div>
       </div>
     }

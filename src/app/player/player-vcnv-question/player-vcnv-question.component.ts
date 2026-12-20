@@ -7,6 +7,7 @@ import { MatInput } from '@angular/material/input';
 import { Role } from '../../core/contracts/api';
 import { VcnvRound } from '../../core/contracts/game';
 import { ApiService } from '../../core/services/api.service';
+import { MediaPreloadService } from '../../core/services/media-preload.service';
 import { MediaService } from '../../core/services/media.service';
 import { ClockService } from '../../core/services/clock.service';
 import { NetworkService } from '../../core/services/network.service';
@@ -43,6 +44,7 @@ export class PlayerVcnvQuestionComponent {
   private readonly clock = inject(ClockService);
   private readonly sfx = inject(SfxService);
   private readonly media = inject(MediaService);
+  private readonly mediaPreload = inject(MediaPreloadService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly session = inject(SessionService);
   protected readonly Role = Role;
@@ -74,7 +76,10 @@ export class PlayerVcnvQuestionComponent {
       ...piece,
       label: piece.index + 1,
       open: round.questions[piece.index]?.isOpen === true,
-      url: urls[piece.index] ?? '',
+      url:
+        this.mediaPreload.resolveUrl('obstacle', String(piece.index)) ??
+        urls[piece.index] ??
+        '',
     }));
   });
 
@@ -135,7 +140,13 @@ export class PlayerVcnvQuestionComponent {
       if (!round.obstacle.imagePieceFiles?.length) return;
       for (const piece of OBSTACLE_PIECES) {
         if (round.questions[piece.index]?.isOpen !== true) continue;
-        if (this.pieceUrls()[piece.index] || this.loadingPieces.has(piece.index)) continue;
+        if (
+          this.mediaPreload.resolveUrl('obstacle', String(piece.index)) ||
+          this.pieceUrls()[piece.index] ||
+          this.loadingPieces.has(piece.index)
+        ) {
+          continue;
+        }
         void this.fetchPiece(piece.index, token);
       }
     });
@@ -188,10 +199,13 @@ export class PlayerVcnvQuestionComponent {
   private startQuestionAudio(file: string): void {
     this.stopQuestionAudio();
     this.audioFile = file;
-    const audio = new Audio(this.media.resolve('vcnv', file));
-    this.audio = audio;
-    void audio.play().catch(() => {
-      if (this.audio === audio) this.pendingAudioFile = file;
+    void this.media.resolveAudioUrl('vcnv', file).then((url) => {
+      if (this.audioFile !== file) return;
+      const audio = new Audio(url);
+      this.audio = audio;
+      void audio.play().catch(() => {
+        if (this.audio === audio) this.pendingAudioFile = file;
+      });
     });
   }
 

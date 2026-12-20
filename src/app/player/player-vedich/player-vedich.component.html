@@ -22,10 +22,11 @@
         </div>
         @if (currentQuestion() && currentQuestion()?.type !== 'N' && currentQuestion()?.type !== 'A') {
           <div class="w-full flex-1 min-h-0 flex justify-center items-center overflow-hidden">
-            @if (currentQuestion()?.type === 'V' && videoUrl(); as src) {
+            @if (currentQuestion()?.type === 'V' && videoFile(); as file) {
               <stage-video-player
                 class="videoBox"
-                [src]="src"
+                [src]="videoUrl() ?? ''"
+                [mediaFile]="file"
                 target="vd"
                 [poster]="media.placeholder"
                 [allowRemoteFullscreen]="session.role() === Role.Viewer"

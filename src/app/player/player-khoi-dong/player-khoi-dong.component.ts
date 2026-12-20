@@ -185,10 +185,13 @@ export class PlayerKhoiDongComponent {
   private startQuestionAudio(mediaFile: string): void {
     this.stopQuestionAudio();
     this.audioFile = mediaFile;
-    const audio = new Audio(this.media.resolve('kd', mediaFile));
-    this.audio = audio;
-    void audio.play().catch(() => {
-      if (this.audio === audio) this.pendingAudioFile = mediaFile;
+    void this.media.resolveAudioUrl('kd', mediaFile).then((url) => {
+      if (this.audioFile !== mediaFile) return;
+      const audio = new Audio(url);
+      this.audio = audio;
+      void audio.play().catch(() => {
+        if (this.audio === audio) this.pendingAudioFile = mediaFile;
+      });
     });
   }
 

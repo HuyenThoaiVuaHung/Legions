@@ -1,22 +1,34 @@
 <div
   class="video-stage"
   [class.video-stage--fullscreen]="isRemoteFullscreen()"
+  (contextmenu)="$event.preventDefault()"
 >
-  <video
-    #video
-    class="video-el"
-    [src]="src()"
-    [attr.poster]="poster()"
-    preload="auto"
-    playsinline
-    (loadedmetadata)="onLoadedMetadata()"
-    (play)="onPlay()"
-    (pause)="onPause()"
-    (waiting)="onWaiting()"
-    (canplay)="onCanPlay()"
-    (ended)="onEnded()"
-    (error)="onError()"
-  ></video>
+  @if (useCanvasFallback()) {
+    <canvas #canvas class="video-el"></canvas>
+    @if (!playing() && poster(); as posterSrc) {
+      <img [src]="posterSrc" alt="" class="stage-poster" />
+    }
+  } @else {
+    <video
+      #video
+      class="video-el"
+      [src]="effectiveVideoSrc()"
+      [attr.poster]="poster()"
+      preload="auto"
+      playsinline
+      disablePictureInPicture
+      controlsList="nodownload noplaybackrate nofullscreen"
+      (loadedmetadata)="onLoadedMetadata()"
+      (play)="onPlay()"
+      (pause)="onPause()"
+      (seeking)="onSeeking()"
+      (ratechange)="onRateChange()"
+      (waiting)="onWaiting()"
+      (canplay)="onCanPlay()"
+      (ended)="onEnded()"
+      (error)="onError()"
+    ></video>
+  }
 
   @if (buffering()) {
     <div class="stage-overlay">

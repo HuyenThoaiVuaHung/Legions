@@ -17,7 +17,18 @@ export class AssetService {
     const defaults: Record<BrandSlot, string> = { logo: 'misc/logo.png', 'logo-long': 'misc/legion.png', placeholder: 'misc/placeholder.png', background: '' };
     const url = this.config.ui()?.brand[slot];
     if (!url) return defaults[slot] ? this.image(defaults[slot]) : '';
-    return /^(https?:|data:|blob:)/i.test(url) ? url : `${this.network.apiBase()}${url.startsWith('/') ? '' : '/'}${url}`;
+    return this.resolveUrl(url);
+  }
+
+  playerImage(playerIndex: number): string | null {
+    const url = this.config.ui()?.players?.[playerIndex];
+    return url ? this.resolveUrl(url) : null;
+  }
+
+  private resolveUrl(url: string): string {
+    return /^(https?:|data:|blob:)/i.test(url)
+      ? url
+      : `${this.network.apiBase()}${url.startsWith('/') ? '' : '/'}${url}`;
   }
 
   image(path: string): string {
