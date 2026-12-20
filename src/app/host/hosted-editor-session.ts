@@ -254,6 +254,7 @@ export class HostedEditorSession {
   private docUpdateHandler?: (update: Uint8Array, origin: unknown) => void;
   private undoManager?: Y.UndoManager;
   private socket?: BankSocketHandle;
+  private pagehideHandler?: (event: PageTransitionEvent) => void;
   private ticketTimer?: ReturnType<typeof setInterval>;
   private batchTimer?: ReturnType<typeof setTimeout>;
   private batchMaxTimer?: ReturnType<typeof setTimeout>;
@@ -281,14 +282,15 @@ export class HostedEditorSession {
     return Promise.resolve(data);
   }
 
-  async open(id: string, accountId: string, username: string): Promise<void> {
+  async open(id: string, accountId: string, username: string, initialRoute: CollabSection = 'general'): Promise<void> {
     const openGen = ++this.openGeneration;
     this.syncGeneration++;
     clearInterval(this.ticketTimer);
     this.ticketTimer = undefined;
     this.discardPendingBatch();
     this.drainFlushResolvers();
-    this.presence.reset();
+    this.detachPagehide();
+    this.presence.reset(initialRoute);
     this.socket?.disconnect();
     this.socket = undefined;
     this.destroyUndoManager();
@@ -358,6 +360,12 @@ export class HostedEditorSession {
     this.createUndoManager(this._doc);
     this.openedAt = Date.now();
     this.initialChangedSkipped = false;
+    this.pagehideHandler = (event: PageTransitionEvent) => {
+      if (!event.persisted) {
+        this.socket?.disconnect();
+      }
+    };
+    window.addEventListener('pagehide', this.pagehideHandler);
     this.socket = this.network.watchBank(id, this.presence.tab, {
       onChanged: () => {
         if (!this.initialChangedSkipped && Date.now() - this.openedAt < INITIAL_CHANGED_SUPPRESS_MS) {
@@ -423,7 +431,7 @@ export class HostedEditorSession {
       onError: (message) => this.error.set(message),
       onActivityInit: (events) => this.presence.onActivityInit(events),
       onActivityEvent: (event) => this.presence.onActivityEvent(event),
-    });
+    }, () => this.presence.currentRoute());
   }
 
   /** Refreshes REST metadata (name, access, members, timestamps, mediaTicket) without wiping live Y.Doc. */
@@ -486,6 +494,7 @@ export class HostedEditorSession {
     this.online.set(false);
     this.synced.set(false);
     this.connectionState.set('disconnected');
+    this.detachPagehide();
     this.presence.reset();
     this.socket?.disconnect();
     this.socket = undefined;
@@ -496,6 +505,13 @@ export class HostedEditorSession {
       this.docDestroyed = true;
     }
     this.drainFlushResolvers();
+  }
+
+  private detachPagehide(): void {
+    if (this.pagehideHandler) {
+      window.removeEventListener('pagehide', this.pagehideHandler);
+      this.pagehideHandler = undefined;
+    }
   }
 
   undo(): void {

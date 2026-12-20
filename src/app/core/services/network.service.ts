@@ -9,6 +9,7 @@ import {
   BankPresenceState,
   BankYjsResetPayload,
   BankYjsUpdateAck,
+  CollabSection,
 } from '../contracts/bank';
 
 export enum ConnectionStatus {
@@ -188,7 +189,12 @@ export class NetworkService {
   }
 
   /** Authoring has its own account-authenticated connection, independent of live rooms. */
-  watchBank(setId: string, tabId: string, handlers: BankSocketHandlers): BankSocketHandle {
+  watchBank(
+    setId: string,
+    tabId: string,
+    handlers: BankSocketHandlers,
+    getRoute?: () => CollabSection,
+  ): BankSocketHandle {
     const rawBase = this.apiBase() || window.location.origin;
     const parsed = new URL(rawBase, window.location.origin);
     const prefix = parsed.pathname.replace(/\/+$/, '');
@@ -200,6 +206,7 @@ export class NetworkService {
           token: localStorage.getItem(STORAGE_KEYS.accountToken),
           setId,
           tabId,
+          ...(getRoute ? { route: getRoute() } : {}),
         }),
     });
 

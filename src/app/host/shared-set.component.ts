@@ -305,7 +305,7 @@ export class SharedSetComponent implements OnInit, OnDestroy {
       }
       if (seq !== this.openSeq || this.destroyed) return;
       this.accountName.set(account.username);
-      await this.editor.open(id, account.accountId, account.username);
+      await this.editor.open(id, account.accountId, account.username, this.currentSection());
       if (seq !== this.openSeq || this.destroyed) return;
       if (!this.editor.set()) {
         this.editor.error.set('');

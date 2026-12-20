@@ -73,6 +73,12 @@ export class CollabPresenceService implements OnDestroy {
       this.tick(),
     ),
   );
+  /** Remote collaborators deduplicated by accountId (most recently active tab wins). */
+  readonly uniqueRemotePeers = computed<BankPresence[]>(() =>
+    this.dedupeByAccount(this.remotePeers()).sort(
+      (a, b) => b.lastActiveAt - a.lastActiveAt || b.tabId.localeCompare(a.tabId),
+    ),
+  );
   readonly activities = signal<BankActivityEvent[]>([]);
   readonly showCursors = signal<boolean>(readBoolPref(SHOW_CURSORS_KEY, true));
   readonly soundEnabled = signal<boolean>(readBoolPref(SOUND_ENABLED_KEY, true));
@@ -81,9 +87,7 @@ export class CollabPresenceService implements OnDestroy {
   readonly followingPeer = computed<BankPresence | null>(() => {
     const id = this.followingAccountId();
     if (!id) return null;
-    const matches = this.remotePeers().filter((p) => p.accountId === id);
-    if (!matches.length) return null;
-    return this.dedupeByAccount(matches)[0] ?? null;
+    return this.uniqueRemotePeers().find((p) => p.accountId === id) ?? null;
   });
   readonly notification = signal<CollabNotification | null>(null);
   readonly accountId = signal('');
@@ -192,7 +196,7 @@ export class CollabPresenceService implements OnDestroy {
     }
   }
 
-  reset(): void {
+  reset(initialRoute: CollabSection = 'general'): void {
     this.closed = true;
     this.stopTickTimer();
     clearTimeout(this.presenceTimer);
@@ -213,7 +217,7 @@ export class CollabPresenceService implements OnDestroy {
     this.lastNotifyByUser.clear();
     this.lastSentPayload = undefined;
     this.lastPresenceSentAt = 0;
-    this.presenceState = { route: 'general' };
+    this.presenceState = { route: initialRoute };
     this.sendPresenceFn = undefined;
     this.sendActivityFn = undefined;
     this.isOnlineFn = undefined;
@@ -221,6 +225,10 @@ export class CollabPresenceService implements OnDestroy {
 
   ngOnDestroy(): void {
     this.reset();
+  }
+
+  currentRoute(): CollabSection {
+    return this.presenceState.route;
   }
 
   subTabFor(route: CollabSection): string | undefined {
@@ -279,22 +287,16 @@ export class CollabPresenceService implements OnDestroy {
   }
 
   peersForRoute(route: CollabSection): BankPresence[] {
-    return this.dedupeByAccount(
-      this.remotePeers().filter((p) => p.route === route),
-    );
+    return this.uniqueRemotePeers().filter((p) => p.route === route);
   }
 
   peersForSubTab(route: CollabSection, subTab: string): BankPresence[] {
-    return this.dedupeByAccount(
-      this.remotePeers().filter((p) => p.route === route && p.subTab === subTab),
-    );
+    return this.uniqueRemotePeers().filter((p) => p.route === route && p.subTab === subTab);
   }
 
   peersForAnchor(anchorId: string, field?: string): BankPresence[] {
-    return this.dedupeByAccount(
-      this.remotePeers().filter(
-        (p) => p.anchorId === anchorId && (field === undefined || p.field === field),
-      ),
+    return this.uniqueRemotePeers().filter(
+      (p) => p.anchorId === anchorId && (field === undefined || p.field === field),
     );
   }
 

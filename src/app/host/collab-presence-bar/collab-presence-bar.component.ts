@@ -46,23 +46,7 @@ export class CollabPresenceBarComponent {
 
   private readonly now = signal(Date.now());
 
-  /** Remote collaborators deduplicated by accountId (most recently active tab wins). */
-  protected readonly uniquePeers = computed<BankPresence[]>(() => {
-    const byAccount = new Map<string, BankPresence>();
-    for (const peer of this.presence.remotePeers()) {
-      const prev = byAccount.get(peer.accountId);
-      if (
-        !prev ||
-        peer.lastActiveAt > prev.lastActiveAt ||
-        (peer.lastActiveAt === prev.lastActiveAt && peer.tabId.localeCompare(prev.tabId) > 0)
-      ) {
-        byAccount.set(peer.accountId, peer);
-      }
-    }
-    return [...byAccount.values()].sort(
-      (a, b) => b.lastActiveAt - a.lastActiveAt || b.tabId.localeCompare(a.tabId),
-    );
-  });
+  protected readonly uniquePeers = this.presence.uniqueRemotePeers;
 
   protected readonly visibleAvatars = computed(() => this.uniquePeers().slice(0, MAX_VISIBLE_AVATARS));
   protected readonly overflowCount = computed(() => Math.max(0, this.uniquePeers().length - MAX_VISIBLE_AVATARS));
