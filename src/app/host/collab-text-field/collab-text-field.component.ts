@@ -10,16 +10,23 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import * as Y from 'yjs';
 import { BankPresence, BankTextSelection, CollabSection } from '../../core/contracts/bank';
 import { CollabColor, collabColor } from '../collab-colors';
 import { CollabPresenceService } from '../collab-presence.service';
-import { applyYTextDiff, decodeRelPos, encodeRelPos } from '../hosted-editor-session';
+import {
+  applyYTextDiff,
+  COLLAB_LOCAL_ORIGIN,
+  decodeRelPos,
+  encodeRelPos,
+  HostedEditorSession,
+} from '../hosted-editor-session';
 
 interface CaretMarker {
-  tabId: string;
+  accountId: string;
   username: string;
   color: CollabColor;
   typing: boolean;
@@ -40,7 +47,6 @@ interface RemoteRange {
   hasSelection: boolean;
 }
 
-const LOCAL_FIELD_ORIGIN = Symbol('collab-text-field-local');
 const TYPING_IDLE_MS = 1200;
 
 @Component({
@@ -51,6 +57,7 @@ const TYPING_IDLE_MS = 1200;
 })
 export class CollabTextFieldComponent {
   protected readonly presence = inject(CollabPresenceService, { optional: true });
+  private readonly hosted = inject(HostedEditorSession, { optional: true });
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -72,6 +79,7 @@ export class CollabTextFieldComponent {
 
   private readonly inputEl = viewChild<ElementRef<HTMLInputElement | HTMLTextAreaElement>>('editorEl');
   private readonly mirrorEl = viewChild<ElementRef<HTMLDivElement>>('mirrorEl');
+  private readonly viewEl = viewChild<ElementRef<HTMLDivElement>>('viewEl');
 
   protected readonly editing = signal(false);
   protected readonly yValue = signal('');
@@ -83,12 +91,17 @@ export class CollabTextFieldComponent {
   private localDirection: 'forward' | 'backward' | 'none' = 'none';
   private typingTimer?: ReturnType<typeof setTimeout>;
   private isTyping = false;
+  private composing = false;
+  private pendingRemoteText: string | null = null;
+  private textAtCompositionStart = '';
+  private reconcilingSelection = false;
+  private dirtyDuringFocus = false;
+  private lastPublishedKey = '';
   private valueAtFocus = '';
 
   protected readonly currentText = computed(() => {
-    if (this.yText()) return this.yValue();
-    const draft = this.offlineDraft();
-    return draft !== null ? draft : this.value();
+    const raw = this.yText() ? this.yValue() : (this.offlineDraft() ?? this.value());
+    return this.normalizeText(raw);
   });
 
   protected readonly remotePeers = computed<BankPresence[]>(() => {
@@ -96,7 +109,14 @@ export class CollabTextFieldComponent {
     const aid = this.anchorId();
     const fld = this.field();
     if (!aid || !fld) return [];
-    return this.presence.peersForAnchor(aid, fld);
+    const byAccount = new Map<string, BankPresence>();
+    for (const peer of this.presence.peersForAnchor(aid, fld)) {
+      const prev = byAccount.get(peer.accountId);
+      if (!prev || peer.lastActiveAt > prev.lastActiveAt) {
+        byAccount.set(peer.accountId, peer);
+      }
+    }
+    return [...byAccount.values()];
   });
 
   protected readonly remoteRing = computed<string | null>(() => {
@@ -107,7 +127,6 @@ export class CollabTextFieldComponent {
   protected readonly remoteRanges = computed<RemoteRange[]>(() => {
     const peers = this.remotePeers();
     if (peers.length === 0) return [];
-    // Re-evaluate when Y.Text updates arrive so relative positions stay aligned.
     this.yTick();
     const text = this.currentText();
     const len = text.length;
@@ -168,7 +187,7 @@ export class CollabTextFieldComponent {
       ranges
         .filter((r) => r.caret === idx)
         .map((r) => ({
-          tabId: r.peer.tabId,
+          accountId: r.peer.accountId,
           username: r.peer.username,
           color: r.color,
           typing: Boolean(r.peer.typing),
@@ -207,14 +226,14 @@ export class CollabTextFieldComponent {
       const yt = this.yText();
       if (!yt) return;
 
-      this.yValue.set(yt.toString());
+      this.yValue.set(this.normalizeText(yt.toString()));
       this.yTick.update((v) => v + 1);
       const observer = (_event: Y.YTextEvent, transaction: Y.Transaction) => {
-        const next = yt.toString();
+        const next = this.normalizeText(yt.toString());
         this.yValue.set(next);
         this.yTick.update((v) => v + 1);
 
-        if (transaction.origin !== LOCAL_FIELD_ORIGIN && this.editing()) {
+        if (transaction.origin !== COLLAB_LOCAL_ORIGIN && this.editing()) {
           this.reconcileLocalInputAfterRemote(yt, next);
         }
       };
@@ -225,61 +244,140 @@ export class CollabTextFieldComponent {
       });
     });
 
+    effect(() => {
+      if (this.disabled() && this.editing()) {
+        untracked(() => this.onBlur());
+      }
+    });
+
+    effect((onCleanup) => {
+      if (!this.editing()) return;
+      const handler = () => {
+        const el = this.inputEl()?.nativeElement;
+        if (el && document.activeElement === el) {
+          this.onSelectionChange();
+        }
+      };
+      document.addEventListener('selectionchange', handler);
+      onCleanup(() => document.removeEventListener('selectionchange', handler));
+    });
+
     this.destroyRef.onDestroy(() => {
       clearTimeout(this.typingTimer);
       this.releasePresenceFocus();
     });
   }
 
-  protected enterEdit(): void {
+  protected enterEdit(event?: MouseEvent): void {
     if (this.disabled() || this.editing()) return;
+    const clickOffset = event ? this.resolveClickOffset(event) : null;
     if (!this.yText()) {
-      this.offlineDraft.set(this.value());
+      this.offlineDraft.set(this.normalizeText(this.value()));
     }
     this.valueAtFocus = this.currentText();
+    this.dirtyDuringFocus = false;
+    this.lastPublishedKey = '';
+    this.composing = false;
+    this.pendingRemoteText = null;
     this.editing.set(true);
     this.cdr.detectChanges();
 
     const el = this.inputEl()?.nativeElement;
     if (el) {
       el.focus();
-      const end = el.value.length;
-      el.setSelectionRange(end, end);
+      const targetPos = clickOffset !== null
+        ? Math.max(0, Math.min(el.value.length, clickOffset))
+        : el.value.length;
+      this.reconcilingSelection = true;
+      try {
+        el.setSelectionRange(targetPos, targetPos);
+      } finally {
+        this.reconcilingSelection = false;
+      }
       this.autoResizeTextarea(el);
       this.captureAndPublishSelection(el, false);
     }
   }
 
-  protected onInput(event: Event): void {
-    const el = event.target as HTMLInputElement | HTMLTextAreaElement;
-    const next = el.value;
-    const yt = this.yText();
+  protected onCompositionStart(event: CompositionEvent): void {
+    this.composing = true;
+    const el = (event.target as HTMLInputElement | HTMLTextAreaElement | null) ?? this.inputEl()?.nativeElement;
+    this.textAtCompositionStart = el ? this.normalizeText(el.value) : this.currentText();
+  }
 
+  protected onCompositionUpdate(): void {
+    this.composing = true;
+  }
+
+  protected onCompositionEnd(event: CompositionEvent): void {
+    this.composing = false;
+    const el = (event.target as HTMLInputElement | HTMLTextAreaElement | null) ?? this.inputEl()?.nativeElement;
+    if (!el || this.disabled()) {
+      this.pendingRemoteText = null;
+      return;
+    }
+
+    const next = this.normalizeText(el.value);
+    const yt = this.yText();
+    const cancelled = next === this.textAtCompositionStart;
+
+    if (cancelled && this.pendingRemoteText !== null) {
+      const remote = this.pendingRemoteText;
+      this.pendingRemoteText = null;
+      if (yt) {
+        this.reconcileLocalInputAfterRemote(yt, remote);
+      } else {
+        el.value = remote;
+        this.offlineDraft.set(remote);
+      }
+      this.autoResizeTextarea(el);
+      this.syncMirrorScroll(el);
+      this.captureAndPublishSelection(el, false);
+      return;
+    }
+
+    this.pendingRemoteText = null;
     if (yt) {
-      applyYTextDiff(yt, next, LOCAL_FIELD_ORIGIN);
-      this.yValue.set(yt.toString());
+      applyYTextDiff(yt, next, COLLAB_LOCAL_ORIGIN);
+      this.yValue.set(this.normalizeText(yt.toString()));
     } else {
       this.offlineDraft.set(next);
     }
 
+    if (!cancelled) {
+      this.dirtyDuringFocus = true;
+    }
     this.valueChange.emit(next);
     this.autoResizeTextarea(el);
     this.syncMirrorScroll(el);
+    this.bumpTyping(el);
+  }
 
-    this.isTyping = true;
-    clearTimeout(this.typingTimer);
-    this.typingTimer = setTimeout(() => {
-      this.isTyping = false;
-      const activeEl = this.inputEl()?.nativeElement;
-      if (this.editing() && activeEl) {
-        this.captureAndPublishSelection(activeEl, false);
-      }
-    }, TYPING_IDLE_MS);
+  protected onInput(event: Event): void {
+    if (this.disabled()) return;
+    if (this.composing || (event instanceof InputEvent && event.isComposing)) {
+      return;
+    }
+    const el = event.target as HTMLInputElement | HTMLTextAreaElement;
+    const next = this.normalizeText(el.value);
+    const yt = this.yText();
 
-    this.captureAndPublishSelection(el, true);
+    if (yt) {
+      applyYTextDiff(yt, next, COLLAB_LOCAL_ORIGIN);
+      this.yValue.set(this.normalizeText(yt.toString()));
+    } else {
+      this.offlineDraft.set(next);
+    }
+
+    this.dirtyDuringFocus = true;
+    this.valueChange.emit(next);
+    this.autoResizeTextarea(el);
+    this.syncMirrorScroll(el);
+    this.bumpTyping(el);
   }
 
   protected onSelectionChange(): void {
+    if (this.reconcilingSelection || this.composing) return;
     const el = this.inputEl()?.nativeElement;
     if (!el || !this.editing()) return;
     this.syncMirrorScroll(el);
@@ -292,6 +390,24 @@ export class CollabTextFieldComponent {
   }
 
   protected onKeydown(event: KeyboardEvent): void {
+    if (event.isComposing || this.composing || event.keyCode === 229) {
+      return;
+    }
+    const lowerKey = event.key.toLowerCase();
+    if ((event.ctrlKey || event.metaKey) && lowerKey === 'z' && this.hosted) {
+      event.preventDefault();
+      if (event.shiftKey) {
+        this.hosted.redo();
+      } else {
+        this.hosted.undo();
+      }
+      return;
+    }
+    if (!event.metaKey && event.ctrlKey && !event.shiftKey && lowerKey === 'y' && this.hosted) {
+      event.preventDefault();
+      this.hosted.redo();
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       this.inputEl()?.nativeElement.blur();
@@ -307,15 +423,19 @@ export class CollabTextFieldComponent {
     if (!this.editing()) return;
     clearTimeout(this.typingTimer);
     this.isTyping = false;
+    this.composing = false;
+    this.pendingRemoteText = null;
     this.localAnchorRel = null;
     this.localHeadRel = null;
 
     const finalText = this.currentText();
+    const shouldCommit = this.dirtyDuringFocus && finalText !== this.valueAtFocus;
+    this.dirtyDuringFocus = false;
     this.editing.set(false);
     this.offlineDraft.set(null);
     this.releasePresenceFocus();
 
-    if (finalText !== this.valueAtFocus) {
+    if (shouldCommit) {
       this.committed.emit(finalText);
       const route = this.activityRoute();
       if (route && this.presence) {
@@ -329,7 +449,32 @@ export class CollabTextFieldComponent {
     }
   }
 
-  private reconcileLocalInputAfterRemote(yt: Y.Text, next: string): void {
+  private normalizeText(raw: string): string {
+    const normalized = raw.replace(/\r\n?/g, '\n');
+    return this.multiline() ? normalized : normalized.replace(/\n/g, '');
+  }
+
+  private bumpTyping(el: HTMLInputElement | HTMLTextAreaElement): void {
+    this.isTyping = true;
+    clearTimeout(this.typingTimer);
+    this.typingTimer = setTimeout(() => {
+      this.isTyping = false;
+      const activeEl = this.inputEl()?.nativeElement;
+      if (this.editing() && activeEl && !this.composing) {
+        this.captureAndPublishSelection(activeEl, false);
+      }
+    }, TYPING_IDLE_MS);
+
+    this.captureAndPublishSelection(el, true);
+  }
+
+  private reconcileLocalInputAfterRemote(yt: Y.Text, rawNext: string): void {
+    const next = this.normalizeText(rawNext);
+    if (this.composing) {
+      this.pendingRemoteText = next;
+      return;
+    }
+
     const el = this.inputEl()?.nativeElement;
     if (!el) return;
 
@@ -348,11 +493,20 @@ export class CollabTextFieldComponent {
       }
     }
 
-    if (el.value !== next) {
+    const valueChanged = el.value !== next;
+    if (valueChanged) {
       el.value = next;
     }
-    if (document.activeElement === el) {
-      el.setSelectionRange(nextStart, nextEnd, this.localDirection);
+    if (
+      document.activeElement === el &&
+      (valueChanged || el.selectionStart !== nextStart || el.selectionEnd !== nextEnd)
+    ) {
+      this.reconcilingSelection = true;
+      try {
+        el.setSelectionRange(nextStart, nextEnd, this.localDirection);
+      } finally {
+        this.reconcilingSelection = false;
+      }
     }
     this.autoResizeTextarea(el);
     this.syncMirrorScroll(el);
@@ -376,8 +530,8 @@ export class CollabTextFieldComponent {
       const len = yt.length;
       const clampedAnchor = Math.max(0, Math.min(len, anchorIdx));
       const clampedHead = Math.max(0, Math.min(len, headIdx));
-      this.localAnchorRel = Y.createRelativePositionFromTypeIndex(yt, clampedAnchor);
-      this.localHeadRel = Y.createRelativePositionFromTypeIndex(yt, clampedHead);
+      this.localAnchorRel = Y.createRelativePositionFromTypeIndex(yt, clampedAnchor, -1);
+      this.localHeadRel = Y.createRelativePositionFromTypeIndex(yt, clampedHead, -1);
       selection = {
         anchor: encodeRelPos(this.localAnchorRel),
         head: encodeRelPos(this.localHeadRel),
@@ -386,17 +540,69 @@ export class CollabTextFieldComponent {
 
     const aid = this.anchorId();
     const fld = this.field();
-    if (this.presence && aid && fld) {
-      this.presence.setFocus(aid, fld, selection, typing);
-    }
+    if (!this.presence || !aid || !fld) return;
+
+    const publishKey = `${aid}\0${fld}\0${typing ? 1 : 0}\0${selection?.anchor ?? ''}\0${selection?.head ?? ''}`;
+    if (publishKey === this.lastPublishedKey) return;
+    this.lastPublishedKey = publishKey;
+    this.presence.setFocus(aid, fld, selection, typing);
   }
 
   private releasePresenceFocus(): void {
+    this.lastPublishedKey = '';
     const aid = this.anchorId();
     const fld = this.field();
     if (this.presence && aid && fld) {
       this.presence.clearFocus(aid, fld);
     }
+  }
+
+  private resolveClickOffset(event: MouseEvent): number | null {
+    const container = this.viewEl()?.nativeElement;
+    if (!container || !this.currentText()) return null;
+
+    let targetNode: Node | null = null;
+    let targetOffset = 0;
+
+    const doc = document as Document & {
+      caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+      caretRangeFromPoint?: (x: number, y: number) => Range | null;
+    };
+
+    if (typeof doc.caretPositionFromPoint === 'function') {
+      const pos = doc.caretPositionFromPoint(event.clientX, event.clientY);
+      if (pos) {
+        targetNode = pos.offsetNode;
+        targetOffset = pos.offset;
+      }
+    } else if (typeof doc.caretRangeFromPoint === 'function') {
+      const range = doc.caretRangeFromPoint(event.clientX, event.clientY);
+      if (range) {
+        targetNode = range.startContainer;
+        targetOffset = range.startOffset;
+      }
+    }
+
+    if (!targetNode || !container.contains(targetNode)) return null;
+
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) => {
+        const parent = node.parentElement;
+        if (parent?.closest('[aria-hidden="true"]')) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+
+    let total = 0;
+    let current = walker.nextNode();
+    while (current) {
+      if (current === targetNode) {
+        return total + Math.min(targetOffset, current.textContent?.length ?? 0);
+      }
+      total += current.textContent?.length ?? 0;
+      current = walker.nextNode();
+    }
+    return null;
   }
 
   private autoResizeTextarea(el: HTMLInputElement | HTMLTextAreaElement): void {

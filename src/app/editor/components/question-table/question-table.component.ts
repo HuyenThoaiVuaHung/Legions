@@ -11,6 +11,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatButtonModule } from '@angular/material/button';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { BankPresence } from '../../../core/contracts/bank';
 import { DialogService } from '../../services/dialog.service';
 import { CollabPresenceService } from '../../../host/collab-presence.service';
 import { HostedEditorSession } from '../../../host/hosted-editor-session';
@@ -51,7 +52,7 @@ export class QuestionTableComponent {
   protected readonly collabColor = collabColor;
   private readonly dialogService = inject(DialogService);
   private readonly cdr = inject(ChangeDetectorRef);
-  private valueCache?: number;
+  private readonly valueCache = new WeakMap<IQuestion, number>();
 
   readonly questions = input.required<IQuestion[]>();
   readonly allowDelete = input(true);
@@ -72,37 +73,73 @@ export class QuestionTableComponent {
     return this.questions();
   }
 
+  protected trackQuestion(index: number, question: IQuestion): string {
+    return question.bankId ? question.bankId : `slot-${index}`;
+  }
+
+  protected rowPeers(bankId?: string): BankPresence[] {
+    if (!this.presence || !this.presence.showCursors() || !bankId) return [];
+    const byAccount = new Map<string, BankPresence>();
+    for (const peer of this.presence.peersForAnchor(bankId)) {
+      const prev = byAccount.get(peer.accountId);
+      if (!prev || peer.lastActiveAt > prev.lastActiveAt) {
+        byAccount.set(peer.accountId, peer);
+      }
+    }
+    return [...byAccount.values()];
+  }
+
   protected onOfflineFieldChange(question: IQuestion, field: 'question' | 'answer', value: string): void {
     if (this.hosted) return;
     question[field] = value;
   }
 
-  protected onOfflineCommit(): void {
-    if (!this.hosted) this.save();
+  protected async onFieldCommit(
+    question: IQuestion,
+    index: number,
+    field: 'question' | 'answer',
+    value: string,
+  ): Promise<void> {
+    if (!this.hosted) {
+      this.save();
+      return;
+    }
+    if (!question.bankId && value.trim()) {
+      await this.hosted.add(this.questions(), { ...question, [field]: value }, undefined, index);
+    }
   }
 
   protected onValueModeChange(question: IQuestion, mode: 'view' | 'edit'): void {
     if (mode === 'edit') {
-      this.valueCache = question.value;
+      this.valueCache.set(question, question.value);
       if (this.presence && question.bankId) this.presence.setFocus(question.bankId, 'value');
-    } else if (this.presence && question.bankId) {
-      this.presence.clearFocus(question.bankId, 'value');
+    } else {
+      this.valueCache.delete(question);
+      if (this.presence && question.bankId) {
+        this.presence.clearFocus(question.bankId, 'value');
+      }
     }
   }
 
-  protected saveValue(question: IQuestion): void {
-    this.valueCache = undefined;
+  protected async saveValue(question: IQuestion, index: number): Promise<void> {
+    this.valueCache.delete(question);
     if (this.hosted) {
-      this.hosted.setQuestionField(question, { value: Number(question.value) || 0 });
+      const val = Number(question.value) || 0;
+      if (!question.bankId) {
+        await this.hosted.add(this.questions(), { ...question, value: val }, undefined, index);
+        return;
+      }
+      this.hosted.setQuestionField(question, { value: val });
       return;
     }
     this.save();
   }
 
   protected cancelValue(question: IQuestion): void {
-    if (this.valueCache !== undefined) {
-      question.value = this.valueCache;
-      this.valueCache = undefined;
+    const cached = this.valueCache.get(question);
+    if (cached !== undefined) {
+      question.value = cached;
+      this.valueCache.delete(question);
     }
   }
 
@@ -118,7 +155,11 @@ export class QuestionTableComponent {
     const ctx = this.context();
     if (this.hosted && ctx) {
       try {
-        await this.hosted.attachQuestion(question, ctx, file);
+        if (!question.bankId) {
+          await this.hosted.add(this.questions(), question, file, index);
+        } else {
+          await this.hosted.attachQuestion(question, ctx, file);
+        }
       } catch (error) {
         this.hosted.report(error);
       }

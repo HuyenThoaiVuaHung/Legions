@@ -7,29 +7,34 @@
   <div class="w-3/12 flex items-center h-full">
     <strong> Điểm số </strong>
   </div>
-  @if (editable()){
+  @if (editable() && !hosted){
   <div class="flex flex-grow place-items-center h-full"></div>
   }
 </div>
 <div
   cdkDropList
+  [cdkDropListDisabled]="!editable() || !!hosted"
   class="w-full table-list min-h-16"
   (cdkDropListDropped)="drop($event)"
 >
-  @for (player of playerRows; track $index) {
+  @for (player of playerRows; track hosted ? $index : player) {
   <div
     class="table-item group item-shadow w-full mb-2 p-2 rounded-xl box-border min-h-16 h-max items-center justify-center pl-5 flex flex-row"
     cdkDrag
-    [cdkDragDisabled]="!editable()"
+    [cdkDragDisabled]="!editable() || !!hosted"
   >
-    <div class="w-7/12 flex items-center h-full pr-4" collabAnchor="settings" [collabField]="'player-' + $index">
+    <div
+      class="w-7/12 flex items-center h-full pr-4"
+      [collabAnchor]="'player-' + $index"
+      [collabField]="'player-' + $index"
+    >
       <app-collab-text-field
         class="w-full"
         [yText]="hosted ? hosted.getPlayerYText($index) : null"
         [value]="player.name"
         (valueChange)="onOfflineNameChange(player, $event)"
         (committed)="onOfflineCommit()"
-        anchorId="settings"
+        [anchorId]="'player-' + $index"
         [field]="'player-' + $index"
         placeholder="Tên thí sinh"
         [emptyText]="!editable() ? '—' : 'Nhập tên thí sinh'"
@@ -40,8 +45,11 @@
       />
     </div>
     <div class="w-3/12 flex items-center h-full">
-      <strong>
-        <inline-edit #scoreField [enabled]="editable()" (save)="save()">
+      <strong
+        [matTooltip]="hosted ? 'Điểm số chỉ được lưu khi chạy trận đấu cục bộ' : ''"
+        [class.opacity-60]="!!hosted"
+      >
+        <inline-edit #scoreField [enabled]="editable() && !hosted" (save)="save()">
           <ng-template inlineView>
             {{ player.score }}
           </ng-template>
@@ -60,7 +68,7 @@
         </inline-edit>
       </strong>
     </div>
-    @if (editable()) {
+    @if (editable() && !hosted) {
     <div
       class="w-2/12 group-hover:opacity-100 opacity-0 transition-opacity flex justify-end items-center pr-10 cursor-move h-full"
       cdkDragHandle

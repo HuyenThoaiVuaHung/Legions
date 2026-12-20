@@ -6,6 +6,7 @@ import { DialogService } from './dialog.service';
 import { EditorStatus } from './enums/editor.enum';
 import { EditorMediaService } from './editor.media.service';
 import { HostedEditorSession } from '../../host/hosted-editor-session';
+import { randomUuid } from '../../core/utils/uuid';
 
 /** Fields that only exist at runtime (blob URLs) and never belong in a saved file. */
 const RUNTIME_ONLY_KEYS = ['mediaSrc', 'secondaryMediaSrc', 'cnvMediaSrcs', 'miscImageSrc'];
@@ -23,6 +24,9 @@ export class EditorDataService {
     private media: EditorMediaService
   ) {
     this.loadAvailableEditorDataUids();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('beforeunload', this.onBeforeUnload);
+    }
   }
 
   /**
@@ -143,7 +147,7 @@ export class EditorDataService {
           questions: [],
         },
       },
-      uid: crypto.randomUUID(),
+      uid: randomUuid(),
       dateModified: Date.now(),
     };
     return newEditorData;
@@ -160,6 +164,10 @@ export class EditorDataService {
   public async handleMatchVersionChange(snapshot: MatchVersion) {
     if (!this.editorData) return;
     const next = this.editorData.matchData.matchVersion;
+    if (this.hosted) {
+      this.hosted.setMatchVersion(next);
+      return;
+    }
     const structuralKdChange = (snapshot === 23) !== (next === 23);
     if (!structuralKdChange) {
       this.saveCurrentEditorData();
@@ -230,35 +238,70 @@ export class EditorDataService {
   }
 
   private ioWorker: undefined | ReturnType<typeof setTimeout> = undefined;
+  private ioMaxTimer: undefined | ReturnType<typeof setTimeout> = undefined;
+  private writeInFlight = false;
+  private resavePending = false;
+  private readonly onBeforeUnload = () => {
+    void this.flushCurrentEditorData();
+  };
+
+  private clearSaveTimers() {
+    if (this.ioWorker) { clearTimeout(this.ioWorker); this.ioWorker = undefined; }
+    if (this.ioMaxTimer) { clearTimeout(this.ioMaxTimer); this.ioMaxTimer = undefined; }
+  }
+
+  private async performLocalSave(): Promise<void> {
+    this.clearSaveTimers();
+    if (!this.editorData) {
+      this.editorStatus = EditorStatus.ERROR;
+      return;
+    }
+    if (this.writeInFlight) {
+      this.resavePending = true;
+      return;
+    }
+    this.writeInFlight = true;
+    try {
+      do {
+        this.resavePending = false;
+        const current = this.editorData;
+        if (!current) {
+          this.editorStatus = EditorStatus.ERROR;
+          return;
+        }
+        current.dateModified = Date.now();
+        await this.saveLocalEditorData(current);
+      } while (this.resavePending && this.editorData);
+    } catch {
+      this.editorStatus = EditorStatus.ERROR;
+    } finally {
+      this.writeInFlight = false;
+    }
+  }
 
   /**
-   * Save the current editor data to local storage with debouncing.
+   * Save the current editor data to local storage with debouncing and max-wait flushing.
    */
   public saveCurrentEditorData() {
     if (this.hosted) return;
-    //implement debouncing
-    if (this.editorData) {
-      this.localVersion.update((v) => v + 1);
-      clearInterval(this.ioWorker);
-      this.editorStatus = EditorStatus.WORKING;
-      this.ioWorker = setTimeout(async () => {
-        if (this.editorData) {
-          this.editorData.dateModified = Date.now();
-          await this.saveLocalEditorData(this.editorData);
-        } else {
-          this.editorStatus = EditorStatus.ERROR;
-        }
-        this.editorStatus = EditorStatus.SAVED;
-      }, 500);
+    if (!this.editorData) return;
+    this.localVersion.update((v) => v + 1);
+    if (this.ioWorker) clearTimeout(this.ioWorker);
+    this.editorStatus = EditorStatus.WORKING;
+    this.ioWorker = setTimeout(() => {
+      void this.performLocalSave();
+    }, 500);
+    if (!this.ioMaxTimer) {
+      this.ioMaxTimer = setTimeout(() => {
+        void this.performLocalSave();
+      }, 1500);
     }
   }
   public async flushCurrentEditorData(): Promise<void> {
     if (this.hosted) return;
-    clearTimeout(this.ioWorker);
-    if (this.editorData) {
-      this.editorData.dateModified = Date.now();
-      await this.saveLocalEditorData(this.editorData);
-    }
+    this.clearSaveTimers();
+    if (!this.editorData) return;
+    await this.performLocalSave();
   }
   /**
    *
@@ -267,21 +310,26 @@ export class EditorDataService {
    */
   public async saveLocalEditorData(_editorData: IEditorData) {
     this.editorStatus = EditorStatus.WORKING;
-    await this.fs.writeLocalFile(
-      new Blob([this.serializeEditorData(_editorData)]),
-      `${_editorData.uid}/editor_data.json`
-    );
-    if (!this.availableEditorDataUids) {
-      localStorage.setItem('localEditorDataUids', JSON.stringify([]));
-    }
-    if (!this.availableEditorDataUids.includes(_editorData.uid)) {
-      this.availableEditorDataUids.push(_editorData.uid);
-      localStorage.setItem(
-        'localEditorDataUids',
-        JSON.stringify(this.availableEditorDataUids)
+    try {
+      await this.fs.writeLocalFile(
+        new Blob([this.serializeEditorData(_editorData)]),
+        `${_editorData.uid}/editor_data.json`
       );
+      if (!this.availableEditorDataUids) {
+        localStorage.setItem('localEditorDataUids', JSON.stringify([]));
+      }
+      if (!this.availableEditorDataUids.includes(_editorData.uid)) {
+        this.availableEditorDataUids.push(_editorData.uid);
+        localStorage.setItem(
+          'localEditorDataUids',
+          JSON.stringify(this.availableEditorDataUids)
+        );
+      }
+      this.editorStatus = EditorStatus.SAVED;
+    } catch (error) {
+      this.editorStatus = EditorStatus.ERROR;
+      throw error;
     }
-    this.editorStatus = EditorStatus.SAVED;
   }
   /**
    *
@@ -348,7 +396,7 @@ export class EditorDataService {
    */
   public normalizeEditorData(raw: any): IEditorData {
     const data = raw as IEditorData;
-    data.uid ??= crypto.randomUUID();
+    data.uid ??= randomUuid();
     data.dateModified ??= Date.now();
     data.uiConfig = {
       darkMode: data.uiConfig?.darkMode === true,
@@ -391,6 +439,8 @@ export class EditorDataService {
   }
 
   public unloadEditorData() {
+    this.clearSaveTimers();
+    this.resavePending = false;
     this.editorData = undefined;
     this.editorStatus = EditorStatus.UNLOADED;
   }

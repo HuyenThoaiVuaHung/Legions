@@ -78,7 +78,7 @@ export class EditorKdComponent {
 
   protected currentSubTab(): string {
     const version = this.editorDataService.editorData?.matchData.matchVersion;
-    if (version === 23) return `pack-${this.selectedO23QuestionPack()}`;
+    if (version === 23) return `single-${this.selectedO23QuestionPack()}`;
     if (this.selectedO24Control() === O24ControlType.MULTIPLAYER) return 'multi';
     return `single-${this.selectedO24SingleplayerPlayerIndex()}`;
   }
@@ -108,8 +108,8 @@ export class EditorKdComponent {
     const out: BankPresence[] = [];
     for (let i = 0; i < 4; i++) {
       for (const peer of presence.peersForSubTab('kd', `single-${i}`)) {
-        if (!seen.has(peer.tabId)) {
-          seen.add(peer.tabId);
+        if (!seen.has(peer.accountId)) {
+          seen.add(peer.accountId);
           out.push(peer);
         }
       }
@@ -122,7 +122,7 @@ export class EditorKdComponent {
   }
 
   protected packPeers(index: number): BankPresence[] {
-    return this.presence?.peersForSubTab('kd', `pack-${index}`) ?? [];
+    return this.presence?.peersForSubTab('kd', `single-${index}`) ?? [];
   }
 
   public save(): void {

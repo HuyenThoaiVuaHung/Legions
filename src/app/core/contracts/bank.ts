@@ -122,6 +122,37 @@ export const QUESTION_POOLS = [
   { id: 'chp', label: 'Câu hỏi phụ' },
 ];
 
+export const MAX_ACTIVITIES_PER_SET = 50;
+
+export interface BankYjsSyncStep1Payload {
+  epoch: number;
+  sv: Uint8Array;
+}
+
+export interface BankYjsSyncStep2Payload {
+  epoch: number;
+  update: Uint8Array;
+}
+
+export interface BankYjsResetPayload {
+  epoch: number;
+  state: Uint8Array;
+}
+
+export interface BankYjsUpdatePayload {
+  epoch?: number;
+  update: Uint8Array;
+}
+
+export type BankYjsUpdateAck =
+  | { ok: true; epoch: number }
+  | {
+      ok: false;
+      error: string;
+      code?: 'rejected' | 'stale-epoch' | 'denied' | 'invalid';
+      reset?: BankYjsResetPayload | null;
+    };
+
 export const COLLAB_PALETTE_SIZE = 10;
 
 /** Deterministic color slot in [0, COLLAB_PALETTE_SIZE) for an accountId. */

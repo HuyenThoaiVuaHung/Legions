@@ -1,5 +1,5 @@
 import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
@@ -40,9 +40,11 @@ const ACCESS_LABELS: Readonly<Record<BankAccess, string>> = {
 })
 export class CollabPresenceBarComponent {
   protected readonly presence = inject(CollabPresenceService);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly open = signal(false);
   protected readonly activeTab = signal<'peers' | 'activity'>('peers');
+  private readonly now = signal(Date.now());
 
   protected readonly positions: ConnectedPosition[] = [
     { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 8 },
@@ -54,20 +56,34 @@ export class CollabPresenceBarComponent {
     const byAccount = new Map<string, BankPresence>();
     for (const peer of this.presence.remotePeers()) {
       const prev = byAccount.get(peer.accountId);
-      if (!prev || peer.lastActiveAt > prev.lastActiveAt) {
+      if (
+        !prev ||
+        peer.lastActiveAt > prev.lastActiveAt ||
+        (peer.lastActiveAt === prev.lastActiveAt && peer.tabId.localeCompare(prev.tabId) > 0)
+      ) {
         byAccount.set(peer.accountId, peer);
       }
     }
-    return [...byAccount.values()].sort((a, b) => b.lastActiveAt - a.lastActiveAt);
+    return [...byAccount.values()].sort(
+      (a, b) => b.lastActiveAt - a.lastActiveAt || b.tabId.localeCompare(a.tabId),
+    );
   });
 
   protected readonly visibleAvatars = computed(() => this.uniquePeers().slice(0, 4));
   protected readonly overflowCount = computed(() => Math.max(0, this.uniquePeers().length - 4));
   protected readonly activities = this.presence.activities;
 
+  constructor() {
+    const timer = setInterval(() => {
+      this.now.set(Date.now());
+    }, 15_000);
+    this.destroyRef.onDestroy(() => clearInterval(timer));
+  }
+
   protected togglePopover(tab?: 'peers' | 'activity'): void {
     if (tab && !this.open()) {
       this.activeTab.set(tab);
+      this.now.set(Date.now());
     }
     this.open.update((v) => !v);
   }
@@ -113,7 +129,7 @@ export class CollabPresenceBarComponent {
   }
 
   protected relativeTime(ts: number): string {
-    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    const diffSec = Math.max(0, Math.floor((this.now() - ts) / 1000));
     if (diffSec < 15) return 'Vừa xong';
     if (diffSec < 60) return `${diffSec} giây trước`;
     const diffMin = Math.floor(diffSec / 60);

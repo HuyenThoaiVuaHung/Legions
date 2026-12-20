@@ -41,14 +41,14 @@
         title="Tên trận đấu"
         description="Tên trận đấu sẽ được hiển thị ở màn hình chờ."
       >
-        <div class="w-full max-w-[30rem]" collabAnchor="settings" collabField="matchName">
+        <div class="w-full max-w-[30rem]" collabAnchor="match-name" collabField="matchName">
           <app-collab-text-field
             class="w-full"
             [yText]="hosted ? hosted.getSettingsYText('matchName') : null"
             [value]="data.matchData.matchName"
             (valueChange)="onOfflineMatchNameChange($event)"
             (committed)="onOfflineCommit()"
-            anchorId="settings"
+            anchorId="match-name"
             field="matchName"
             placeholder="Tên trận đấu"
             [emptyText]="!canEdit ? '—' : 'Nhập tên trận đấu'"
@@ -70,6 +70,8 @@
           appearance="outline"
           class="w-full max-w-[30rem]"
           subscriptSizing="dynamic"
+          collabAnchor="match-version"
+          collabField="matchVersion"
         >
           <mat-select
             matInput
@@ -112,6 +114,8 @@
           appearance="outline"
           class="w-full max-w-[30rem]"
           subscriptSizing="dynamic"
+          collabAnchor="palette"
+          collabField="palette"
         >
           <mat-select
             [disabled]="!canEdit"
@@ -119,6 +123,7 @@
             (ngModelChange)="onPaletteChange($event)"
             matInput
           >
+            <mat-option [value]="palettes.ROSE">Hồng</mat-option>
             <mat-option [value]="palettes.RED">Đỏ</mat-option>
             <mat-option [value]="palettes.GREEN">Xanh lá</mat-option>
             <mat-option [value]="palettes.BLUE">Xanh biển</mat-option>
@@ -139,7 +144,7 @@
         title="Chế độ tối"
         description="Bật hoặc tắt chế độ tối cho giao diện trận đấu."
       >
-        <div class="grid place-items-center w-max">
+        <div class="grid place-items-center w-max" collabAnchor="dark-mode" collabField="darkMode">
           <mat-slide-toggle
             [disabled]="!canEdit"
             (ngModelChange)="onDarkModeChange($event)"

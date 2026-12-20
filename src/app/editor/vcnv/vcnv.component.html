@@ -1,16 +1,16 @@
 @if (editorData; as data) {
   @let hosted = editorDataService.hosted;
-<div class="w-full h-full gap-6 flex">
+<div class="w-full h-full gap-6 flex flex-col xl:flex-row">
   <div class="flex flex-col flex-grow h-full min-w-0">
     <div class="flex flex-wrap items-center justify-between gap-3 min-h-10 mb-3">
-      <div class="flex flex-wrap items-baseline gap-2.5" collabAnchor="settings" collabField="obstacle">
+      <div class="flex flex-wrap items-baseline gap-2.5" collabAnchor="obstacle" collabField="obstacle">
         <span class="mat-label-large opacity-75">Chướng ngại vật:</span>
         <app-collab-text-field
           [yText]="hosted ? hosted.getSettingsYText('obstacle') : null"
           [value]="data.questionBank.vcnv.cnv"
           (valueChange)="onOfflineObstacleChange($event)"
           (committed)="onOfflineCommit()"
-          anchorId="settings"
+          anchorId="obstacle"
           field="obstacle"
           placeholder="Nhập đáp án"
           [emptyText]="hosted && !hosted.canEdit() ? '—' : 'Nhấp để nhập'"
@@ -31,7 +31,7 @@
       (onQuestionMediaChange)="handleQuestionMediaChange($event)"
     ></question-table>
   </div>
-  <div class="min-w-[30rem]">
+  <div class="w-full xl:w-[26rem] xl:shrink-0">
     @let images = data.questionBank.vcnv.cnvMediaSrcs ?? [];
     @let showUpload = !hosted || hosted.hasEditAccess();
     <div class="flex items-center justify-between gap-3 min-h-10 mb-3">

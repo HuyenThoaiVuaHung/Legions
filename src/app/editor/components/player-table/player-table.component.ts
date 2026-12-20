@@ -15,6 +15,7 @@ import { FormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { IPlayer } from '../../editor.interfaces';
 import { EditorDataService } from '../../services/editor.data.service';
 import { HostedEditorSession } from '../../../host/hosted-editor-session';
@@ -35,6 +36,7 @@ import { CollabTextFieldComponent } from '../../../host/collab-text-field/collab
     MatIconModule,
     CdkDragHandle,
     MatInputModule,
+    MatTooltipModule,
     FormsModule,
     MatFormFieldModule,
   ],
@@ -64,10 +66,12 @@ export class PlayerTableComponent {
   }
 
   save(): void {
+    if (this.hosted) return;
     this.editorDataService.saveCurrentEditorData();
   }
 
   drop(event: CdkDragDrop<IPlayer[]>): void {
+    if (this.hosted) return;
     const list = this.players();
     moveItemInArray(list, event.previousIndex, event.currentIndex);
     this.playersChangeEvent.emit(list);

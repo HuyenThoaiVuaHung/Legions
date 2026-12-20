@@ -7,6 +7,8 @@ import {
   BankActivityInput,
   BankPresence,
   BankPresenceState,
+  BankYjsResetPayload,
+  BankYjsUpdateAck,
 } from '../contracts/bank';
 
 export enum ConnectionStatus {
@@ -17,8 +19,9 @@ export enum ConnectionStatus {
 }
 
 export interface BankSocketHandle {
-  sendSyncStep1(stateVector: Uint8Array): void;
-  sendUpdate(update: Uint8Array, onAck?: (res: { ok: boolean; error?: string }) => void): void;
+  sendSyncStep1(stateVector: Uint8Array, epoch?: number): void;
+  sendSyncStep2(update: Uint8Array, epoch?: number, onAck?: (res: BankYjsUpdateAck) => void): void;
+  sendUpdate(update: Uint8Array, epoch?: number, onAck?: (res: BankYjsUpdateAck) => void): void;
   sendPresence(state: BankPresenceState): void;
   sendActivity(input: BankActivityInput): void;
   disconnect(): void;
@@ -27,11 +30,11 @@ export interface BankSocketHandle {
 export interface BankSocketHandlers {
   onChanged: () => void;
   onPresence: (peers: BankPresence[]) => void;
-  onStatus: (state: 'connected' | 'disconnected' | 'revoked') => void;
-  onSyncStep1: (sv: Uint8Array) => void;
-  onSyncStep2: (update: Uint8Array) => void;
+  onStatus: (state: 'connecting' | 'connected' | 'disconnected' | 'revoked') => void;
+  onSyncStep1: (sv: Uint8Array, epoch?: number) => void;
+  onSyncStep2: (update: Uint8Array, epoch?: number) => void;
   onUpdate: (update: Uint8Array) => void;
-  onReset: (fullState: Uint8Array) => void;
+  onReset: (fullState: Uint8Array, epoch?: number) => void;
   onError: (message: string) => void;
   onActivityInit: (events: BankActivityEvent[]) => void;
   onActivityEvent: (event: BankActivityEvent) => void;
@@ -52,6 +55,65 @@ function toUint8Array(payload: unknown): Uint8Array | null {
     return new Uint8Array((payload as { data: number[] }).data);
   }
   return null;
+}
+
+const ACK_TIMEOUT_MS = 5000;
+const ACK_TIMEOUT_ERROR = 'Hết thời gian chờ máy chủ xác nhận.';
+const VALID_ACK_CODES = new Set(['rejected', 'stale-epoch', 'denied', 'invalid']);
+
+function parseEpochField(
+  payload: unknown,
+  key: 'sv' | 'update' | 'state',
+): { bytes: Uint8Array; epoch?: number } | null {
+  if (
+    payload !== null &&
+    typeof payload === 'object' &&
+    !(payload instanceof Uint8Array) &&
+    !(payload instanceof ArrayBuffer) &&
+    !ArrayBuffer.isView(payload) &&
+    key in payload
+  ) {
+    const obj = payload as Record<string, unknown>;
+    const bytes = toUint8Array(obj[key]);
+    if (!bytes) return null;
+    const epoch = typeof obj['epoch'] === 'number' && Number.isFinite(obj['epoch']) ? obj['epoch'] : undefined;
+    return { bytes, epoch };
+  }
+  const bytes = toUint8Array(payload);
+  return bytes ? { bytes } : null;
+}
+
+function parseResetPayload(raw: unknown): BankYjsResetPayload | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const state = toUint8Array(obj['state']);
+  const epoch = obj['epoch'];
+  if (!state || typeof epoch !== 'number' || !Number.isFinite(epoch)) return null;
+  return { epoch, state };
+}
+
+function parseUpdateAck(err: unknown, res: unknown): BankYjsUpdateAck {
+  if (err) return { ok: false, error: ACK_TIMEOUT_ERROR };
+  if (res && typeof res === 'object' && 'ok' in res) {
+    const obj = res as Record<string, unknown>;
+    if (obj['ok'] === true) {
+      const epoch = typeof obj['epoch'] === 'number' && Number.isFinite(obj['epoch']) ? obj['epoch'] : 0;
+      return { ok: true, epoch };
+    }
+    if (obj['ok'] === false) {
+      const code =
+        typeof obj['code'] === 'string' && VALID_ACK_CODES.has(obj['code'])
+          ? (obj['code'] as 'rejected' | 'stale-epoch' | 'denied' | 'invalid')
+          : undefined;
+      return {
+        ok: false,
+        error: typeof obj['error'] === 'string' && obj['error'].trim() ? obj['error'] : 'Không thể lưu thay đổi.',
+        code,
+        reset: parseResetPayload(obj['reset']),
+      };
+    }
+  }
+  return { ok: false, error: ACK_TIMEOUT_ERROR };
 }
 
 function toErrorMessage(payload: unknown): string {
@@ -127,37 +189,63 @@ export class NetworkService {
 
   /** Authoring has its own account-authenticated connection, independent of live rooms. */
   watchBank(setId: string, tabId: string, handlers: BankSocketHandlers): BankSocketHandle {
-    const socket = io(`${this.apiBase() || window.location.origin}/bank`, {
-      auth: { token: localStorage.getItem(STORAGE_KEYS.accountToken), setId, tabId },
+    const rawBase = this.apiBase() || window.location.origin;
+    const parsed = new URL(rawBase, window.location.origin);
+    const prefix = parsed.pathname.replace(/\/+$/, '');
+    const namespaceUrl = `${parsed.origin}/bank`;
+    const socket = io(namespaceUrl, {
+      ...(prefix ? { path: `${prefix}/socket.io` } : {}),
+      auth: (cb) =>
+        cb({
+          token: localStorage.getItem(STORAGE_KEYS.accountToken),
+          setId,
+          tabId,
+        }),
     });
+
+    let revoked = false;
+    const onReconnectAttempt = () => {
+      if (!revoked) handlers.onStatus('connecting');
+    };
+    handlers.onStatus('connecting');
+    socket.io.on('reconnect_attempt', onReconnectAttempt);
 
     socket.on('changed', () => handlers.onChanged());
     socket.on('presence', (peers: BankPresence[]) => {
       if (Array.isArray(peers)) handlers.onPresence(peers);
     });
-    socket.on('connect', () => handlers.onStatus('connected'));
-    socket.on('disconnect', () => handlers.onStatus('disconnected'));
-    socket.on('connect_error', () => handlers.onStatus('disconnected'));
+    socket.on('connect', () => {
+      if (!revoked) handlers.onStatus('connected');
+    });
+    socket.on('disconnect', () => {
+      if (!revoked) handlers.onStatus('disconnected');
+    });
+    socket.on('connect_error', (err: unknown) => {
+      if (revoked) return;
+      handlers.onError(toErrorMessage(err));
+      handlers.onStatus('disconnected');
+    });
     socket.on('access-revoked', () => {
+      revoked = true;
       handlers.onStatus('revoked');
       socket.disconnect();
     });
 
     socket.on('yjs:sync-step1', (payload: unknown) => {
-      const sv = toUint8Array(payload);
-      if (sv) handlers.onSyncStep1(sv);
+      const msg = parseEpochField(payload, 'sv');
+      if (msg) handlers.onSyncStep1(msg.bytes, msg.epoch);
     });
     socket.on('yjs:sync-step2', (payload: unknown) => {
-      const update = toUint8Array(payload);
-      if (update) handlers.onSyncStep2(update);
+      const msg = parseEpochField(payload, 'update');
+      if (msg) handlers.onSyncStep2(msg.bytes, msg.epoch);
     });
     socket.on('yjs:update', (payload: unknown) => {
-      const update = toUint8Array(payload);
-      if (update) handlers.onUpdate(update);
+      const msg = parseEpochField(payload, 'update');
+      if (msg) handlers.onUpdate(msg.bytes);
     });
     socket.on('yjs:reset', (payload: unknown) => {
-      const fullState = toUint8Array(payload);
-      if (fullState) handlers.onReset(fullState);
+      const msg = parseEpochField(payload, 'state');
+      if (msg) handlers.onReset(msg.bytes, msg.epoch);
     });
     socket.on('yjs:error', (payload: unknown) => {
       handlers.onError(toErrorMessage(payload));
@@ -171,21 +259,27 @@ export class NetworkService {
     });
 
     return {
-      sendSyncStep1: (stateVector: Uint8Array) => {
-        socket.emit('yjs:sync-step1', stateVector);
+      sendSyncStep1: (stateVector: Uint8Array, epoch?: number) => {
+        socket.emit('yjs:sync-step1', { epoch: epoch ?? 0, sv: stateVector });
       },
-      sendUpdate: (update: Uint8Array, onAck?: (res: { ok: boolean; error?: string }) => void) => {
+      sendSyncStep2: (update: Uint8Array, epoch?: number, onAck?: (res: BankYjsUpdateAck) => void) => {
+        const payload = { epoch: epoch ?? 0, update };
         if (onAck) {
-          socket.emit('yjs:update', update, (res: unknown) => {
-            if (res && typeof res === 'object' && 'ok' in res) {
-              const r = res as { ok: boolean; error?: string };
-              onAck({ ok: Boolean(r.ok), error: typeof r.error === 'string' ? r.error : undefined });
-            } else {
-              onAck({ ok: true });
-            }
+          socket.timeout(ACK_TIMEOUT_MS).emit('yjs:sync-step2', payload, (err: unknown, res: unknown) => {
+            onAck(parseUpdateAck(err, res));
           });
         } else {
-          socket.emit('yjs:update', update);
+          socket.emit('yjs:sync-step2', payload);
+        }
+      },
+      sendUpdate: (update: Uint8Array, epoch?: number, onAck?: (res: BankYjsUpdateAck) => void) => {
+        const payload = epoch !== undefined ? { epoch, update } : { update };
+        if (onAck) {
+          socket.timeout(ACK_TIMEOUT_MS).emit('yjs:update', payload, (err: unknown, res: unknown) => {
+            onAck(parseUpdateAck(err, res));
+          });
+        } else {
+          socket.emit('yjs:update', payload);
         }
       },
       sendPresence: (state: BankPresenceState) => {
@@ -195,6 +289,7 @@ export class NetworkService {
         socket.emit('activity:push', input);
       },
       disconnect: () => {
+        socket.io.off('reconnect_attempt', onReconnectAttempt);
         socket.removeAllListeners();
         socket.disconnect();
       },
@@ -221,8 +316,10 @@ export class NetworkService {
       handlers = new Set();
       this.listeners.set(event, handlers);
     }
-    handlers.add(fn);
-    this.socketRef?.on(event, fn);
+    if (!handlers.has(fn)) {
+      handlers.add(fn);
+      this.socketRef?.on(event, fn);
+    }
     return () => {
       const current = this.listeners.get(event);
       if (current) {

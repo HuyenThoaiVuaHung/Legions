@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HostedEditorSession } from '../../host/hosted-editor-session';
 import { splitVcnvImage } from '../../core/vcnv-image.util';
+import { randomUuid } from '../../core/utils/uuid';
 import { IQuestionBank, IQuestion, O24ControlType, QuestionType, IMiscMedia } from '../editor.interfaces';
 
 import { FsService } from './fs.service';
@@ -140,7 +141,7 @@ export class EditorMediaService {
           );
           console.log(questionBank.kd.o23Questions, 'resolved');
         } else throw new Error('Invalid question bank version');
-      } else if (ver === 24) {
+      } else if (ver === 24 || ver === 25 || ver === 26) {
         if (questionBank.kd.o24Questions) {
           questionBank.kd.o24Questions[O24ControlType.MULTIPLAYER] =
             await this.resolveQuestionsMediaSrc(
@@ -163,7 +164,7 @@ export class EditorMediaService {
     const pieces = await splitVcnvImage(file);
     const mediaSrcNames: string[] = [];
     for (let i = 0; i < pieces.length; i++) {
-      const pieceFile = new File([pieces[i]], `${crypto.randomUUID()}.png`, { type: 'image/png' });
+      const pieceFile = new File([pieces[i]], `${randomUuid()}.png`, { type: 'image/png' });
       mediaSrcNames.push(await this.setMedia(uid, pieceFile, 'vcnv'));
     }
     return mediaSrcNames;
@@ -198,7 +199,7 @@ export class EditorMediaService {
             (questions) => this.stripQuestionsMediaSrc(questions)
           );
         } else throw new Error('Invalid question bank version');
-      } else if (ver === 24) {
+      } else if (ver === 24 || ver === 25 || ver === 26) {
         if (questionBank.kd.o24Questions) {
           questionBank.kd.o24Questions[O24ControlType.MULTIPLAYER] =
             this.stripQuestionsMediaSrc(
@@ -285,7 +286,7 @@ export class EditorMediaService {
   ): Promise<string> {
     if (this.hosted) return this.hosted.upload(kind, media);
     const mediaSrcName =
-      crypto.randomUUID() + '.' + media.name.split('.').pop();
+      randomUuid() + '.' + media.name.split('.').pop();
     await this.fs.writeLocalFile(media, `${uid}/${kind}/${mediaSrcName}`);
     return mediaSrcName;
   }

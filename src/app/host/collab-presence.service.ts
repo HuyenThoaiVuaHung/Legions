@@ -1,4 +1,4 @@
-import { computed, Injectable, signal } from '@angular/core';
+import { computed, Injectable, OnDestroy, signal } from '@angular/core';
 import {
   BankActivityEvent,
   BankActivityInput,
@@ -6,7 +6,9 @@ import {
   BankPresenceState,
   BankTextSelection,
   CollabSection,
+  MAX_ACTIVITIES_PER_SET,
 } from '../core/contracts/bank';
+import { randomUuid } from '../core/utils/uuid';
 import { collabColor, playCollabChime } from './collab-colors';
 
 export interface CollabJumpTarget {
@@ -27,12 +29,19 @@ export interface CollabNotification {
   colorIndex: number;
 }
 
+interface HighlightStyleSnapshot {
+  outline: string;
+  outlineOffset: string;
+  transition: string;
+}
+
 const SHOW_CURSORS_KEY = 'legion.collab.showCursors';
 const SOUND_ENABLED_KEY = 'legion.collab.soundEnabled';
-const MAX_ACTIVITIES = 60;
 const PRESENCE_THROTTLE_MS = 50;
 const NOTIFICATION_TTL_MS = 4500;
 const NOTIFY_COOLDOWN_MS = 4000;
+const TYPING_TTL_MS = 5000;
+const TICK_INTERVAL_MS = 5000;
 
 function readBoolPref(key: string, fallback: boolean): boolean {
   try {
@@ -53,11 +62,17 @@ function writeBoolPref(key: string, value: boolean): void {
 }
 
 @Injectable()
-export class CollabPresenceService {
-  readonly tab = crypto.randomUUID();
+export class CollabPresenceService implements OnDestroy {
+  readonly tab = randomUuid();
 
+  readonly tick = signal(Date.now());
   readonly peers = signal<BankPresence[]>([]);
-  readonly remotePeers = computed(() => this.peers().filter((p) => p.tabId !== this.tab));
+  readonly remotePeers = computed(() =>
+    this.stripExpiredTyping(
+      this.peers().filter((p) => p.tabId !== this.tab),
+      this.tick(),
+    ),
+  );
   readonly activities = signal<BankActivityEvent[]>([]);
   readonly showCursors = signal<boolean>(readBoolPref(SHOW_CURSORS_KEY, true));
   readonly soundEnabled = signal<boolean>(readBoolPref(SOUND_ENABLED_KEY, true));
@@ -75,10 +90,13 @@ export class CollabPresenceService {
   private jumpNonce = 0;
   private presenceTimer?: ReturnType<typeof setTimeout>;
   private lastPresenceSentAt = 0;
+  private lastSentPayload?: string;
   private notificationTimer?: ReturnType<typeof setTimeout>;
+  private tickTimer?: ReturnType<typeof setInterval>;
   private readonly lastNotifyByUser = new Map<string, number>();
   private readonly anchors = new Map<string, HTMLElement>();
   private readonly highlightTimers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
+  private readonly originalHighlightStyles = new WeakMap<HTMLElement, HighlightStyleSnapshot>();
 
   attach(
     accountId: string,
@@ -93,24 +111,34 @@ export class CollabPresenceService {
     this.sendPresenceFn = sendPresence;
     this.sendActivityFn = sendActivity;
     this.isOnlineFn = isOnline;
+    this.lastSentPayload = undefined;
+    this.startTickTimer();
   }
 
   onConnected(): void {
+    this.lastSentPayload = undefined;
     this.pushPresence(true);
   }
 
+  onDisconnected(): void {
+    clearTimeout(this.presenceTimer);
+    this.presenceTimer = undefined;
+    this.lastSentPayload = undefined;
+    this.peers.set([]);
+  }
+
   onPresence(peers: BankPresence[]): void {
-    this.peers.set(peers);
+    this.peers.set(this.stripExpiredTyping(peers, Date.now()));
   }
 
   onActivityInit(events: BankActivityEvent[]): void {
-    this.activities.set([...events].reverse().slice(0, MAX_ACTIVITIES));
+    this.activities.set([...events].reverse().slice(0, MAX_ACTIVITIES_PER_SET));
   }
 
   onActivityEvent(event: BankActivityEvent): void {
     this.activities.update((list) => {
       if (list.some((item) => item.id === event.id)) return list;
-      return [event, ...list].slice(0, MAX_ACTIVITIES);
+      return [event, ...list].slice(0, MAX_ACTIVITIES_PER_SET);
     });
 
     if (event.accountId === this.accountId()) return;
@@ -119,6 +147,7 @@ export class CollabPresenceService {
     if (!isJoin && event.route !== this.presenceState.route) return;
 
     const now = Date.now();
+    this.pruneNotifyCooldowns(now);
     const cooldownKey = `${event.accountId}:${isJoin ? 'join' : 'change'}`;
     const lastAt = this.lastNotifyByUser.get(cooldownKey) ?? 0;
     if (now - lastAt < NOTIFY_COOLDOWN_MS) return;
@@ -156,16 +185,32 @@ export class CollabPresenceService {
 
   reset(): void {
     this.closed = true;
+    this.stopTickTimer();
     clearTimeout(this.presenceTimer);
     this.presenceTimer = undefined;
     clearTimeout(this.notificationTimer);
     this.notificationTimer = undefined;
-    for (const timer of this.highlightTimers.values()) clearTimeout(timer);
+    for (const [el, timer] of this.highlightTimers.entries()) {
+      clearTimeout(timer);
+      this.restoreHighlight(el);
+    }
     this.highlightTimers.clear();
     this.anchors.clear();
+    this.peers.set([]);
+    this.activities.set([]);
+    this.notification.set(null);
+    this.jumpRequest.set(null);
+    this.lastNotifyByUser.clear();
+    this.lastSentPayload = undefined;
+    this.lastPresenceSentAt = 0;
+    this.presenceState = { route: 'general' };
     this.sendPresenceFn = undefined;
     this.sendActivityFn = undefined;
     this.isOnlineFn = undefined;
+  }
+
+  ngOnDestroy(): void {
+    this.reset();
   }
 
   subTabFor(route: CollabSection): string | undefined {
@@ -177,7 +222,7 @@ export class CollabPresenceService {
       route,
       ...(subTab !== undefined ? { subTab } : {}),
     };
-    this.pushPresence(true);
+    this.pushPresence(false);
   }
 
   setSubTab(subTab?: string): void {
@@ -185,7 +230,7 @@ export class CollabPresenceService {
       route: this.presenceState.route,
       ...(subTab !== undefined ? { subTab } : {}),
     };
-    this.pushPresence(true);
+    this.pushPresence(false);
   }
 
   setFocus(
@@ -194,8 +239,6 @@ export class CollabPresenceService {
     selection?: BankTextSelection,
     typing?: boolean,
   ): void {
-    const prevAnchor = this.presenceState.anchorId;
-    const prevField = this.presenceState.field;
     this.presenceState = {
       route: this.presenceState.route,
       ...(this.presenceState.subTab !== undefined ? { subTab: this.presenceState.subTab } : {}),
@@ -204,8 +247,7 @@ export class CollabPresenceService {
       ...(selection !== undefined ? { selection } : {}),
       ...(typing !== undefined ? { typing } : {}),
     };
-    const focusChanged = prevAnchor !== anchorId || prevField !== field;
-    this.pushPresence(focusChanged);
+    this.pushPresence(false);
   }
 
   clearFocus(anchorId?: string, field?: string): void {
@@ -214,7 +256,8 @@ export class CollabPresenceService {
     if (
       this.presenceState.anchorId === undefined &&
       this.presenceState.field === undefined &&
-      this.presenceState.selection === undefined
+      this.presenceState.selection === undefined &&
+      this.presenceState.typing === undefined
     ) {
       return;
     }
@@ -222,27 +265,26 @@ export class CollabPresenceService {
       route: this.presenceState.route,
       ...(this.presenceState.subTab !== undefined ? { subTab: this.presenceState.subTab } : {}),
     };
-    this.pushPresence(true);
+    this.pushPresence(false);
   }
 
   peersForRoute(route: CollabSection): BankPresence[] {
     return this.dedupeByAccount(
-      this.peers().filter((p) => p.tabId !== this.tab && p.route === route),
+      this.remotePeers().filter((p) => p.route === route),
     );
   }
 
   peersForSubTab(route: CollabSection, subTab: string): BankPresence[] {
     return this.dedupeByAccount(
-      this.peers().filter((p) => p.tabId !== this.tab && p.route === route && p.subTab === subTab),
+      this.remotePeers().filter((p) => p.route === route && p.subTab === subTab),
     );
   }
 
   peersForAnchor(anchorId: string, field?: string): BankPresence[] {
-    return this.peers().filter(
-      (p) =>
-        p.tabId !== this.tab &&
-        p.anchorId === anchorId &&
-        (field === undefined || p.field === field),
+    return this.dedupeByAccount(
+      this.remotePeers().filter(
+        (p) => p.anchorId === anchorId && (field === undefined || p.field === field),
+      ),
     );
   }
 
@@ -270,17 +312,20 @@ export class CollabPresenceService {
     const existingTimer = this.highlightTimers.get(el);
     if (existingTimer) clearTimeout(existingTimer);
 
-    const prevTransition = el.style.transition;
-    const prevOutline = el.style.outline;
-    const prevOutlineOffset = el.style.outlineOffset;
+    if (!this.originalHighlightStyles.has(el)) {
+      this.originalHighlightStyles.set(el, {
+        outline: el.style.outline,
+        outlineOffset: el.style.outlineOffset,
+        transition: el.style.transition,
+      });
+    }
+
     el.style.transition = 'outline-color 200ms ease, box-shadow 200ms ease';
     el.style.outline = `2px solid ${ring}`;
     el.style.outlineOffset = '3px';
 
     const timer = setTimeout(() => {
-      el.style.outline = prevOutline;
-      el.style.outlineOffset = prevOutlineOffset;
-      el.style.transition = prevTransition;
+      this.restoreHighlight(el);
       this.highlightTimers.delete(el);
     }, 1400);
     this.highlightTimers.set(el, timer);
@@ -304,15 +349,67 @@ export class CollabPresenceService {
     this.sendActivityFn?.(input);
   }
 
-  private pushPresence(immediate = false): void {
+  private startTickTimer(): void {
+    this.stopTickTimer();
+    this.tick.set(Date.now());
+    this.tickTimer = setInterval(() => {
+      const now = Date.now();
+      this.tick.set(now);
+      this.pruneNotifyCooldowns(now);
+    }, TICK_INTERVAL_MS);
+  }
+
+  private stopTickTimer(): void {
+    clearInterval(this.tickTimer);
+    this.tickTimer = undefined;
+  }
+
+  private pruneNotifyCooldowns(now: number): void {
+    const cutoff = now - NOTIFY_COOLDOWN_MS * 2;
+    for (const [key, ts] of this.lastNotifyByUser.entries()) {
+      if (ts < cutoff) this.lastNotifyByUser.delete(key);
+    }
+  }
+
+  private restoreHighlight(el: HTMLElement): void {
+    const original = this.originalHighlightStyles.get(el);
+    if (!original) return;
+    el.style.outline = original.outline;
+    el.style.outlineOffset = original.outlineOffset;
+    el.style.transition = original.transition;
+    this.originalHighlightStyles.delete(el);
+  }
+
+  private stripExpiredTyping(list: BankPresence[], now: number): BankPresence[] {
+    let changed = false;
+    const next = list.map((peer) => {
+      if (peer.typing && now - peer.lastActiveAt > TYPING_TTL_MS) {
+        changed = true;
+        return { ...peer, typing: false };
+      }
+      return peer;
+    });
+    return changed ? next : list;
+  }
+
+  private pushPresence(forceImmediate = false): void {
     if (!this.isOnlineFn?.() || !this.sendPresenceFn || this.closed) return;
+
+    const payload = JSON.stringify(this.presenceState);
+    if (!forceImmediate && payload === this.lastSentPayload) {
+      clearTimeout(this.presenceTimer);
+      this.presenceTimer = undefined;
+      return;
+    }
+
     const now = Date.now();
     const elapsed = now - this.lastPresenceSentAt;
 
-    if (immediate || elapsed >= PRESENCE_THROTTLE_MS) {
+    if (forceImmediate || elapsed >= PRESENCE_THROTTLE_MS) {
       clearTimeout(this.presenceTimer);
       this.presenceTimer = undefined;
       this.lastPresenceSentAt = now;
+      this.lastSentPayload = payload;
       this.sendPresenceFn({ ...this.presenceState });
       return;
     }
@@ -321,7 +418,10 @@ export class CollabPresenceService {
       this.presenceTimer = setTimeout(() => {
         this.presenceTimer = undefined;
         if (!this.isOnlineFn?.() || !this.sendPresenceFn || this.closed) return;
+        const latestPayload = JSON.stringify(this.presenceState);
+        if (latestPayload === this.lastSentPayload) return;
         this.lastPresenceSentAt = Date.now();
+        this.lastSentPayload = latestPayload;
         this.sendPresenceFn({ ...this.presenceState });
       }, PRESENCE_THROTTLE_MS - elapsed);
     }
@@ -331,7 +431,11 @@ export class CollabPresenceService {
     const byAccount = new Map<string, BankPresence>();
     for (const peer of list) {
       const prev = byAccount.get(peer.accountId);
-      if (!prev || peer.lastActiveAt > prev.lastActiveAt) {
+      if (
+        !prev ||
+        peer.lastActiveAt > prev.lastActiveAt ||
+        (peer.lastActiveAt === prev.lastActiveAt && peer.tabId.localeCompare(prev.tabId) > 0)
+      ) {
         byAccount.set(peer.accountId, peer);
       }
     }

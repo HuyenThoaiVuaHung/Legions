@@ -296,6 +296,13 @@ app-root {
   background: var(--mat-sys-surface-container-high);
 }
 
+.collab-anchor-active {
+  outline: 2px solid var(--collab-ring-color, var(--mat-sys-primary));
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--collab-ring-color, var(--mat-sys-primary)) 22%, transparent);
+  transition: outline-color 180ms ease, box-shadow 180ms ease;
+}
+
 @media (max-width: 40rem) {
   .operator-dialog-content {
     min-width: 0;

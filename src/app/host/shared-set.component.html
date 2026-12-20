@@ -93,7 +93,7 @@
             <span>{{ section.label }}</span>
             @if (tabPeers.length) {
               <span class="inline-flex items-center -space-x-1" aria-hidden="true">
-                @for (peer of tabPeers.slice(0, 3); track peer.tabId) {
+                @for (peer of tabPeers.slice(0, 3); track peer.accountId) {
                   <span
                     class="w-2 h-2 rounded-full ring-1 ring-[var(--mat-sys-surface)]"
                     [style.background-color]="collabColor(peer.colorIndex).bg"

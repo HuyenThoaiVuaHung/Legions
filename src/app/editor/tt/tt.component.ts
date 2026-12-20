@@ -115,8 +115,20 @@ export class EditorTtComponent {
     question[field] = value;
   }
 
-  protected onOfflineCommit(): void {
-    if (!this.editorDataService.hosted) this.editorDataService.saveCurrentEditorData();
+  protected async onFieldCommit(
+    question: IQuestion,
+    index: number,
+    field: 'question' | 'answer',
+    value: string,
+  ): Promise<void> {
+    const hosted = this.editorDataService.hosted;
+    if (!hosted) {
+      this.editorDataService.saveCurrentEditorData();
+      return;
+    }
+    if (!question.bankId && value.trim()) {
+      await hosted.add(this.questions, { ...question, [field]: value }, undefined, index);
+    }
   }
 
   public async addQuestion(): Promise<void> {
@@ -178,7 +190,15 @@ export class EditorTtComponent {
         const rows = this.editorDataService.editorData?.questionBank.tt.questions;
         if (rows?.[index]) {
           try {
-            await hosted.attachQuestion(rows[index], 'tt', file, isSecondary);
+            if (!rows[index].bankId) {
+              const qId = await hosted.add(rows, rows[index], isSecondary ? undefined : file, index);
+              if (isSecondary && qId) {
+                const created = rows.find((q) => q.bankId === qId);
+                if (created) await hosted.attachQuestion(created, 'tt', file, true);
+              }
+            } else {
+              await hosted.attachQuestion(rows[index], 'tt', file, isSecondary);
+            }
           } catch (error) {
             hosted.report(error);
           }

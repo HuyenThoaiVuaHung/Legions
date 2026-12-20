@@ -5,8 +5,8 @@
   [class.collab-field-remote]="!!remoteRing()"
   [style.--collab-ring]="remoteRing()">
   @if (unpositionedPeers().length > 0) {
-    <div class="pointer-events-none absolute -top-2.5 right-1.5 z-20 flex items-center gap-1">
-      @for (item of unpositionedPeers(); track item.peer.tabId) {
+    <div class="pointer-events-none absolute -top-2.5 right-1.5 z-20 flex items-center gap-1" aria-hidden="true">
+      @for (item of unpositionedPeers(); track item.peer.accountId) {
         <span
           class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none shadow-sm select-none"
           [style.background]="item.color.bg"
@@ -23,17 +23,22 @@
         <div
           #mirrorEl
           aria-hidden="true"
-          class="collab-text collab-mirror pointer-events-none absolute inset-0 box-border px-2 py-1.5"
+          class="collab-text collab-mirror pointer-events-none box-border"
+          [class.collab-mirror-single]="!multiline()"
+          [class.collab-mirror-multi]="multiline()"
           [class.whitespace-pre]="!multiline()"
           [class.whitespace-pre-wrap]="multiline()"
           [class]="displayClass()">
           @for (seg of segments().items; track $index) {
-            @for (caret of seg.caretsBefore; track caret.tabId) {
+            @for (caret of seg.caretsBefore; track caret.accountId; let stackIdx = $index) {
               <span
-                class="collab-caret pointer-events-none relative z-15 inline-block w-0"
+                aria-hidden="true"
+                class="collab-caret pointer-events-none"
                 [style.--caret-bg]="caret.color.bg"
-                [style.--caret-fg]="caret.color.fg">
+                [style.--caret-fg]="caret.color.fg"
+                [style.--caret-stack]="stackIdx">
                 <span
+                  aria-hidden="true"
                   class="collab-flag absolute px-1.5 py-px text-[10px] font-semibold leading-tight whitespace-nowrap select-none"
                   [class.collab-typing]="caret.typing">
                   {{ caret.username }}
@@ -46,12 +51,15 @@
               <span>{{ seg.text }}</span>
             }
           }
-          @for (caret of segments().trailingCarets; track caret.tabId) {
+          @for (caret of segments().trailingCarets; track caret.accountId; let stackIdx = $index) {
             <span
-              class="collab-caret pointer-events-none relative z-15 inline-block w-0"
+              aria-hidden="true"
+              class="collab-caret pointer-events-none"
               [style.--caret-bg]="caret.color.bg"
-              [style.--caret-fg]="caret.color.fg">
+              [style.--caret-fg]="caret.color.fg"
+              [style.--caret-stack]="stackIdx">
               <span
+                aria-hidden="true"
                 class="collab-flag absolute px-1.5 py-px text-[10px] font-semibold leading-tight whitespace-nowrap select-none"
                 [class.collab-typing]="caret.typing">
                 {{ caret.username }}
@@ -71,8 +79,13 @@
           class="collab-text collab-input relative z-10 m-0 box-border block w-full resize-none border-0 bg-transparent px-2 py-1.5 text-on-surface outline-none"
           [class]="displayClass()"
           [value]="currentText()"
+          [disabled]="disabled()"
+          [readOnly]="disabled()"
           [placeholder]="placeholder()"
           [attr.aria-label]="ariaLabel() || placeholder()"
+          (compositionstart)="onCompositionStart($event)"
+          (compositionupdate)="onCompositionUpdate()"
+          (compositionend)="onCompositionEnd($event)"
           (input)="onInput($event)"
           (keyup)="onSelectionChange()"
           (mouseup)="onSelectionChange()"
@@ -87,8 +100,13 @@
           class="collab-text collab-input relative z-10 m-0 box-border block w-full border-0 bg-transparent px-2 py-1.5 text-on-surface outline-none"
           [class]="displayClass()"
           [value]="currentText()"
+          [disabled]="disabled()"
+          [readOnly]="disabled()"
           [placeholder]="placeholder()"
           [attr.aria-label]="ariaLabel() || placeholder()"
+          (compositionstart)="onCompositionStart($event)"
+          (compositionupdate)="onCompositionUpdate()"
+          (compositionend)="onCompositionEnd($event)"
           (input)="onInput($event)"
           (keyup)="onSelectionChange()"
           (mouseup)="onSelectionChange()"
@@ -100,24 +118,29 @@
     </div>
   } @else {
     <div
+      #viewEl
       class="collab-text box-border w-full px-2 py-1.5"
       [class.cursor-text]="!disabled()"
+      [class.whitespace-pre]="!multiline()"
       [class.whitespace-pre-wrap]="multiline()"
       [class]="displayClass()"
       [attr.role]="disabled() ? null : 'textbox'"
       [attr.tabindex]="disabled() ? null : 0"
       [attr.aria-label]="ariaLabel() || placeholder()"
-      (click)="enterEdit()"
+      (click)="enterEdit($event)"
       (keydown.enter)="$event.preventDefault(); enterEdit()"
       (keydown.space)="$event.preventDefault(); enterEdit()">
       @if (currentText()) {
         @for (seg of segments().items; track $index) {
-          @for (caret of seg.caretsBefore; track caret.tabId) {
+          @for (caret of seg.caretsBefore; track caret.accountId; let stackIdx = $index) {
             <span
-              class="collab-caret pointer-events-none relative z-15 inline-block w-0"
+              aria-hidden="true"
+              class="collab-caret pointer-events-none"
               [style.--caret-bg]="caret.color.bg"
-              [style.--caret-fg]="caret.color.fg">
+              [style.--caret-fg]="caret.color.fg"
+              [style.--caret-stack]="stackIdx">
               <span
+                aria-hidden="true"
                 class="collab-flag absolute px-1.5 py-px text-[10px] font-semibold leading-tight whitespace-nowrap select-none"
                 [class.collab-typing]="caret.typing">
                 {{ caret.username }}
@@ -130,12 +153,15 @@
             <span>{{ seg.text }}</span>
           }
         }
-        @for (caret of segments().trailingCarets; track caret.tabId) {
+        @for (caret of segments().trailingCarets; track caret.accountId; let stackIdx = $index) {
           <span
-            class="collab-caret pointer-events-none relative z-15 inline-block w-0"
+            aria-hidden="true"
+            class="collab-caret pointer-events-none"
             [style.--caret-bg]="caret.color.bg"
-            [style.--caret-fg]="caret.color.fg">
+            [style.--caret-fg]="caret.color.fg"
+            [style.--caret-stack]="stackIdx">
             <span
+              aria-hidden="true"
               class="collab-flag absolute px-1.5 py-px text-[10px] font-semibold leading-tight whitespace-nowrap select-none"
               [class.collab-typing]="caret.typing">
               {{ caret.username }}
@@ -143,12 +169,15 @@
           </span>
         }
       } @else {
-        @for (caret of segments().trailingCarets; track caret.tabId) {
+        @for (caret of segments().trailingCarets; track caret.accountId; let stackIdx = $index) {
           <span
-            class="collab-caret pointer-events-none relative z-15 inline-block w-0"
+            aria-hidden="true"
+            class="collab-caret pointer-events-none"
             [style.--caret-bg]="caret.color.bg"
-            [style.--caret-fg]="caret.color.fg">
+            [style.--caret-fg]="caret.color.fg"
+            [style.--caret-stack]="stackIdx">
             <span
+              aria-hidden="true"
               class="collab-flag absolute px-1.5 py-px text-[10px] font-semibold leading-tight whitespace-nowrap select-none"
               [class.collab-typing]="caret.typing">
               {{ caret.username }}

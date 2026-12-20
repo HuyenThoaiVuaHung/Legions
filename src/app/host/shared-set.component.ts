@@ -19,7 +19,7 @@ import { CollabPresenceService } from './collab-presence.service';
 import { HostedEditorSession } from './hosted-editor-session';
 import { HostStore } from './host.store';
 import { ApiService } from '../core/services/api.service';
-import { HostRibbon } from './host-ribbon';
+import { HostRibbon, RibbonStatusTone } from './host-ribbon';
 import { EmptyStateComponent } from '../components/empty-state/empty-state.component';
 import { ConfirmationDialogComponent, ConfirmationDialogData } from '../components/operator-dialog/confirmation-dialog.component';
 import { HostLoginDialogComponent } from './host-login-dialog.component';
@@ -31,7 +31,7 @@ import { COLLAB_SECTIONS, CollabSection } from '../core/contracts/bank';
 import { parseExcelToEditorData } from '../editor/services/excel-editor.util';
 import { collabColor } from './collab-colors';
 import { CollabPresenceBarComponent } from './collab-presence-bar/collab-presence-bar.component';
-import { filter, firstValueFrom } from 'rxjs';
+import { distinctUntilChanged, filter, firstValueFrom, map, take, takeUntil } from 'rxjs';
 
 @Component({
   selector: 'app-shared-set',
@@ -66,6 +66,8 @@ export class SharedSetComponent implements OnInit, OnDestroy {
   protected readonly fileBusy = signal(false);
   private entering = false;
   private destroyed = false;
+  private activeSetId = '';
+  private openSeq = 0;
   private lastJumpNonce = 0;
   private lastNotifId = '';
 
@@ -81,21 +83,50 @@ export class SharedSetComponent implements OnInit, OnDestroy {
   constructor() {
     effect(() => {
       const set = this.editor.set();
+      const conn = this.editor.connectionState();
+      const err = this.editor.error();
       this.ribbon.actions.set(this.actions() ?? null);
       this.ribbon.tools.set(this.tools() ?? null);
       this.ribbon.title.set(set?.item.name ?? '');
       this.ribbon.onRename.set(set?.item.access === 'owner' ? (name) => this.renameInline(name) : null);
-      this.ribbon.status.set(
-        !set
-          ? ''
-          : !this.editor.online()
-            ? 'Mất kết nối'
-            : !this.editor.synced()
-              ? 'Đang đồng bộ'
-              : this.editor.saving()
-                ? 'Đang lưu'
-                : 'Đã đồng bộ',
-      );
+
+      let label = '';
+      let tone: RibbonStatusTone = 'ok';
+      if (set) {
+        if (conn === 'revoked') {
+          label = 'Hết quyền truy cập';
+          tone = 'error';
+        } else if (err) {
+          label = 'Lỗi lưu dữ liệu';
+          tone = 'error';
+        } else if (conn === 'connecting') {
+          label = 'Đang kết nối…';
+          tone = 'pending';
+        } else if (!this.editor.online() || conn === 'disconnected') {
+          label = 'Mất kết nối';
+          tone = 'warn';
+        } else if (!this.editor.synced()) {
+          label = 'Đang đồng bộ…';
+          tone = 'pending';
+        } else if (this.editor.saving()) {
+          label = 'Đang lưu…';
+          tone = 'pending';
+        } else if (!this.editor.hasEditAccess()) {
+          label = 'Chỉ xem';
+          tone = 'readonly';
+        } else {
+          label = 'Đã đồng bộ';
+          tone = 'ok';
+        }
+      }
+      this.ribbon.status.set(label);
+      this.ribbon.statusTone.set(tone);
+    });
+
+    effect(() => {
+      if (!this.editor.online()) {
+        this.presence.onDisconnected();
+      }
     });
 
     effect(() => {
@@ -131,14 +162,16 @@ export class SharedSetComponent implements OnInit, OnDestroy {
         { duration: 3200 },
       );
       if (notif.anchorId) {
-        ref.onAction().subscribe(() => {
-          this.presence.jumpTo({
-            route: notif.route,
-            subTab: notif.subTab,
-            anchorId: notif.anchorId,
-            colorIndex: notif.colorIndex,
+        ref.onAction()
+          .pipe(take(1), takeUntil(ref.afterDismissed()), takeUntilDestroyed(this.destroyRef))
+          .subscribe(() => {
+            this.presence.jumpTo({
+              route: notif.route,
+              subTab: notif.subTab,
+              anchorId: notif.anchorId,
+              colorIndex: notif.colorIndex,
+            });
           });
-        });
       }
     });
 
@@ -166,36 +199,57 @@ export class SharedSetComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.presence.setRoute(this.currentSection());
-    void this.openEditor();
+    this.route.paramMap
+      .pipe(
+        map((params) => params.get('id') ?? ''),
+        distinctUntilChanged(),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((nextId) => {
+        if (!nextId) return;
+        const switching = this.activeSetId !== '' && this.activeSetId !== nextId;
+        this.activeSetId = nextId;
+        if (switching) {
+          this.lastJumpNonce = 0;
+          this.lastNotifId = '';
+          this.entering = false;
+          this.editor.close();
+          this.editor.set.set(null);
+        }
+        void this.openEditor();
+      });
   }
 
   protected async openEditor(changeAccount = false): Promise<void> {
     if (this.entering || this.destroyed) return;
+    const seq = ++this.openSeq;
     this.entering = true;
     this.entryState.set('opening');
     this.editor.error.set('');
     try {
       const route = this.route.snapshot;
+      const id = route.paramMap.get('id') ?? '';
       const fromShare = route.queryParamMap.has('shared');
       await this.session.ready;
+      if (seq !== this.openSeq || this.destroyed) return;
       if (fromShare && this.network.apiBase() && this.network.apiBase() !== window.location.origin) {
         await this.session.connect(window.location.origin);
       }
-      if (this.destroyed) return;
+      if (seq !== this.openSeq || this.destroyed) return;
       let account = changeAccount || !localStorage.getItem(STORAGE_KEYS.accountToken)
         ? null
         : await this.account.me().catch(error => {
             if (error instanceof HttpErrorResponse && error.status === 401) return null;
             throw error;
           });
+      if (seq !== this.openSeq || this.destroyed) return;
       if (!account) {
         this.entryState.set('signIn');
         const signedIn = await firstValueFrom(this.dialog.open(HostLoginDialogComponent, { width: '26rem', maxWidth: '95vw' }).afterClosed());
-        if (!signedIn || this.destroyed) return;
+        if (!signedIn || seq !== this.openSeq || this.destroyed) return;
         this.entryState.set('opening');
         account = await this.account.me();
       }
-      const id = route.paramMap.get('id') ?? '';
       if (fromShare && route.fragment) {
         try { await this.api.openSharingLink(id, route.fragment); }
         catch (error) {
@@ -203,9 +257,10 @@ export class SharedSetComponent implements OnInit, OnDestroy {
           if (!(error instanceof HttpErrorResponse) || error.status !== 404) throw error;
         }
       }
+      if (seq !== this.openSeq || this.destroyed) return;
       this.accountName.set(account.username);
-      if (this.destroyed) return;
       await this.editor.open(id, account.accountId, account.username);
+      if (seq !== this.openSeq || this.destroyed) return;
       if (!this.editor.set()) {
         this.editor.error.set('');
         this.entryState.set('denied');
@@ -219,13 +274,16 @@ export class SharedSetComponent implements OnInit, OnDestroy {
           queryParams: { shared: null, share: null }, queryParamsHandling: 'merge', replaceUrl: true,
         });
       }
-      if (openShare) {
-        setTimeout(() => this.openSharing());
+      if (openShare && seq === this.openSeq && !this.destroyed) {
+        setTimeout(() => { if (!this.destroyed) this.openSharing(); });
       }
     } catch (error) {
+      if (seq !== this.openSeq || this.destroyed) return;
       if (error instanceof HttpErrorResponse && error.status === 401) this.entryState.set('signIn');
       else this.entryState.set('denied');
-    } finally { this.entering = false; }
+    } finally {
+      if (seq === this.openSeq) this.entering = false;
+    }
   }
 
   protected async createRoom(): Promise<void> {
@@ -361,6 +419,7 @@ export class SharedSetComponent implements OnInit, OnDestroy {
     this.ribbon.title.set('');
     this.ribbon.onRename.set(null);
     this.ribbon.status.set('');
+    this.ribbon.statusTone.set('ok');
     this.editor.close();
   }
 }

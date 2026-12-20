@@ -127,13 +127,16 @@ class PageHandle {
     this.sessionId = sessionId;
     this.name = name;
     this.errors = [];
+    this.warnings = [];
     cdp.on(sessionId, 'Runtime.exceptionThrown', (p) => {
       this.errors.push(`[${name} exception] ${p.exceptionDetails?.text ?? 'unknown'} ${p.exceptionDetails?.exception?.description ?? ''}`);
     });
     cdp.on(sessionId, 'Runtime.consoleAPICalled', (p) => {
+      const text = (p.args ?? []).map((a) => a.value ?? a.description ?? '').join(' ');
       if (p.type === 'error') {
-        const text = (p.args ?? []).map((a) => a.value ?? a.description ?? '').join(' ');
         this.errors.push(`[${name} console.error] ${text}`);
+      } else if (p.type === 'warning') {
+        this.warnings.push(`[${name} console.warn] ${text}`);
       }
     });
   }
@@ -141,7 +144,20 @@ class PageHandle {
   async init() {
     await this.cdp.send('Page.enable', {}, this.sessionId);
     await this.cdp.send('Runtime.enable', {}, this.sessionId);
+    await this.cdp.send('Network.enable', {}, this.sessionId);
     await this.cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, this.sessionId);
+  }
+
+  async setOffline(offline) {
+    await this.cdp.send(
+      'Network.emulateNetworkConditions',
+      { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 },
+      this.sessionId,
+    );
+  }
+
+  async statusChipText() {
+    return this.eval(`document.querySelector('.navbar-status mat-chip')?.textContent?.trim() ?? ''`);
   }
 
   async goto(url) {
@@ -252,11 +268,14 @@ try {
 
   cdp = await CdpClient.connect(wsUrl);
 
-  async function openCollabTab(name, token, route) {
-    const { browserContextId } = await cdp.send('Target.createBrowserContext');
+  async function openCollabTab(name, token, route, reuseContextId = undefined) {
+    const browserContextId =
+      reuseContextId ?? (await cdp.send('Target.createBrowserContext')).browserContextId;
     const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', browserContextId });
     const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
     const page = new PageHandle(cdp, sessionId, name);
+    page.browserContextId = browserContextId;
+    page.targetId = targetId;
     await page.init();
     await page.goto(`${base}/`);
     await waitFor(`${name} origin load`, () => page.eval(`location.origin === ${JSON.stringify(base)}`));
@@ -268,6 +287,11 @@ try {
 
   const aliceTab = await openCollabTab('alice', alice.token, 'vcnv');
   const bobTab = await openCollabTab('bob', bob.token, 'vcnv');
+
+  // 0. Status chip settles at "Đã đồng bộ" (never stuck at "Mất kết nối" / "Đang lưu")
+  await waitFor('alice status chip synced', async () => (await aliceTab.statusChipText()) === 'Đã đồng bộ');
+  await waitFor('bob status chip synced', async () => (await bobTab.statusChipText()) === 'Đã đồng bộ');
+  console.log('PASS  Status chip shows "Đã đồng bộ" in both tabs');
 
   // 1. Both tabs see each other's avatar in the ribbon
   await waitFor('alice sees bob avatar', () => aliceTab.eval(`document.querySelectorAll('app-collab-presence-bar .presence-avatar').length >= 1`));
@@ -288,6 +312,14 @@ try {
     bobTab.eval(`document.querySelector('app-collab-text-field input')?.value === 'OLYMPIA' && !!document.querySelector('app-collab-text-field .collab-caret')`),
   );
 
+  // Verify remote caret causes 0px inline width shift
+  const caretWidth = await bobTab.eval(`(() => {
+    const caret = document.querySelector('app-collab-text-field .collab-caret');
+    return caret ? Math.round(caret.getBoundingClientRect().width * 100) / 100 : -1;
+  })()`);
+  assert.equal(caretWidth, 0, `Expected .collab-caret inline width to be 0px, got ${caretWidth}px`);
+  console.log('PASS  Remote caret has 0px inline width shift');
+
   // Move bob's caret to end and type concurrently while alice still has focus
   await bobTab.eval(`(() => { const el = document.querySelector('app-collab-text-field input'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); return true; })()`);
   await bobTab.insertText(' 2026');
@@ -298,12 +330,89 @@ try {
   });
   console.log('PASS  Concurrent multi-cursor Yjs CRDT edit + live remote caret converged to "OLYMPIA 2026"');
 
-  // Verify SQLite persistence via REST snapshot
-  await waitFor('SQLite persisted OLYMPIA 2026', async () => {
-    const snap = await api(base, `/api/bank/${set.id}`, { token: alice.token });
-    return snap.settings.obstacle === 'OLYMPIA 2026';
+  // 2b. Vietnamese Unicode / diacritics input converges cleanly
+  await bobTab.eval(`(() => { const el = document.querySelector('app-collab-text-field input'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); return true; })()`);
+  await bobTab.cdp.send('Input.imeSetComposition', { text: ' Đường', selectionStart: 6, selectionEnd: 6 }, bobTab.sessionId);
+  await bobTab.insertText(' Đường lên đỉnh');
+  await waitFor('both tabs converge with Vietnamese text', async () => {
+    const a = await aliceTab.eval(`document.querySelector('app-collab-text-field input')?.value`);
+    const b = await bobTab.eval(`document.querySelector('app-collab-text-field input')?.value`);
+    return a?.endsWith('Đường lên đỉnh') && a === b;
   });
+  const expectedText = await aliceTab.eval(`document.querySelector('app-collab-text-field input')?.value`);
+  console.log(`PASS  Vietnamese IME edit converged to "${expectedText}"`);
+
+  // 2c. Multi-tab same account deduplicates to 1 avatar and 1 caret
+  const aliceTab2 = await openCollabTab('alice2', alice.token, 'vcnv', aliceTab.browserContextId);
+  await waitFor('alice2 status chip synced', async () => (await aliceTab2.statusChipText()) === 'Đã đồng bộ');
+  await aliceTab2.eval(`document.querySelector('app-collab-text-field [role="textbox"]').click(); true`);
+  await waitFor('alice2 focused in obstacle input', () =>
+    aliceTab2.eval(`!!document.querySelector('app-collab-text-field input')`),
+  );
+  await sleep(300);
+  const bobAvatarCount = await bobTab.eval(`document.querySelectorAll('app-collab-presence-bar .presence-avatar').length`);
+  const bobCaretCount = await bobTab.eval(`document.querySelectorAll('app-collab-text-field .collab-caret').length`);
+  assert.equal(bobAvatarCount, 1, `Expected 1 deduplicated avatar for alice_e2e, got ${bobAvatarCount}`);
+  assert.equal(bobCaretCount, 1, `Expected 1 deduplicated caret for alice_e2e, got ${bobCaretCount}`);
+  await cdp.send('Target.closeTarget', { targetId: aliceTab2.targetId });
+  console.log('PASS  Multi-tab same account deduplicated to 1 avatar and 1 caret');
+
+  // Verify SQLite persistence via REST snapshot
+  await waitFor('SQLite persisted converged obstacle text', async () => {
+    const snap = await api(base, `/api/bank/${set.id}`, { token: alice.token });
+    return snap.settings.obstacle === expectedText;
+  });
+  await waitFor('alice status chip settled after edit', async () => (await aliceTab.statusChipText()) === 'Đã đồng bộ');
   console.log('PASS  Live CRDT edits persisted to SQLite');
+
+  // 2d. Offline disconnect + reconnect sync consistency
+  await bobTab.setOffline(true);
+  await bobTab.eval(`window.dispatchEvent(new Event('offline')); true`);
+  await waitFor('bob shows Mất kết nối while offline', async () => (await bobTab.statusChipText()) === 'Mất kết nối', 10000);
+  const bobGhostPeers = await bobTab.eval(`document.querySelectorAll('app-collab-presence-bar .presence-avatar').length`);
+  assert.equal(bobGhostPeers, 0, `Expected 0 ghost avatars while offline, got ${bobGhostPeers}`);
+
+  await aliceTab.eval(`(() => {
+    const existing = document.querySelector('app-collab-text-field input');
+    if (existing) {
+      existing.focus();
+      existing.setSelectionRange(existing.value.length, existing.value.length);
+      return true;
+    }
+    const box = document.querySelector('app-collab-text-field [role="textbox"]');
+    if (box) box.click();
+    return Boolean(box);
+  })()`);
+  await waitFor('alice input ready for offline-period edit', () =>
+    aliceTab.eval(`(() => {
+      const el = document.querySelector('app-collab-text-field input');
+      if (!el) return false;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+      return true;
+    })()`),
+  );
+  await aliceTab.insertText('!');
+  const afterOfflineEdit = expectedText + '!';
+  await waitFor('alice has offline edit locally', () =>
+    aliceTab.eval(`document.querySelector('app-collab-text-field input')?.value === ${JSON.stringify(afterOfflineEdit)}`),
+  );
+
+  await bobTab.setOffline(false);
+  await bobTab.eval(`window.dispatchEvent(new Event('online')); true`);
+  await waitFor('bob reconnects to Đã đồng bộ', async () => (await bobTab.statusChipText()) === 'Đã đồng bộ', 12000);
+  await waitFor('bob receives edit made while offline', () =>
+    bobTab.eval(`(() => {
+      const inp = document.querySelector('app-collab-text-field input');
+      if (inp) return inp.value === ${JSON.stringify(afterOfflineEdit)};
+      const box = document.querySelector('app-collab-text-field [role="textbox"]');
+      if (!box) return false;
+      const clone = box.cloneNode(true);
+      clone.querySelectorAll('[aria-hidden="true"]').forEach(n => n.remove());
+      return clone.textContent.trim() === ${JSON.stringify(afterOfflineEdit)};
+    })()`),
+  );
+  console.log('PASS  Offline disconnect cleared ghost peers and reconnected with synced state');
 
   // 3. Bob switches to TT -> Alice sees tab dot -> Alice clicks Bob in popover -> jumps to TT
   await bobTab.eval(`document.querySelector('a[href$="/tt"]').click(); true`);
@@ -342,9 +451,14 @@ try {
   await waitFor('showCursors toggled off', () => aliceTab.eval(`['0', 'false'].includes(localStorage.getItem('legion.collab.showCursors') ?? '')`));
   console.log('PASS  Cursor visibility toggle persisted cleanly');
 
+  const allWarnings = [...aliceTab.warnings, ...bobTab.warnings, ...aliceTab2.warnings];
+  if (allWarnings.length > 0) {
+    console.warn('WARN  Browser console warnings:\n  ' + allWarnings.join('\n  '));
+  }
   assert.deepEqual(aliceTab.errors, [], `Alice console errors: ${aliceTab.errors.join('; ')}`);
   assert.deepEqual(bobTab.errors, [], `Bob console errors: ${bobTab.errors.join('; ')}`);
-  console.log(`PASS  Zero browser console errors (${((Date.now() - startedAt) / 1000).toFixed(1)}s)`);
+  assert.deepEqual(aliceTab2.errors, [], `Alice tab 2 console errors: ${aliceTab2.errors.join('; ')}`);
+  console.log(`PASS  Zero browser console errors (${allWarnings.length} warnings, ${((Date.now() - startedAt) / 1000).toFixed(1)}s)`);
 } finally {
   cdp?.close();
   if (browserProc && browserProc.exitCode === null) browserProc.kill();

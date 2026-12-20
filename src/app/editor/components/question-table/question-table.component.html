@@ -8,18 +8,18 @@
   </app-empty-state>
 } @else {
 <div
-  class="table-header sticky z-50 top-0 w-full mb-1.5 py-2 px-4 rounded-xl box-border h-11 items-center justify-center flex flex-row mat-label-large"
+  class="table-header sticky z-30 top-0 w-full mb-1.5 py-2 px-4 rounded-xl box-border h-11 items-center flex flex-row gap-3 mat-label-large"
 >
-  <div class="w-4/12 flex items-center h-full">
+  <div class="flex-[4] min-w-[10rem] flex items-center h-full">
     Câu hỏi
   </div>
-  <div class="w-4/12 flex items-center h-full">
+  <div class="flex-[3] min-w-[8rem] flex items-center h-full">
     Đáp án
   </div>
-  <div class="w-2/12 flex items-center h-full">
+  <div class="w-20 shrink-0 flex items-center h-full">
     Giá trị
   </div>
-  <div class="flex flex-grow justify-start items-center h-full">
+  <div class="w-32 shrink-0 flex justify-end items-center h-full">
     Hành động
   </div>
 </div>
@@ -29,17 +29,18 @@
   class="w-full table-list min-h-12"
   (cdkDropListDropped)="drop($event)"
 >
-  @for (question of rows; track hosted && !allowCreate() ? $index : question.bankId ?? $index) {
+  @for (question of rows; track trackQuestion($index, question)) {
   <div
-    class="w-full flex-1 group table-item item-shadow mb-1.5 py-2 px-4 rounded-xl box-border min-h-12 h-max items-center justify-center flex flex-row"
+    class="w-full flex-1 group table-item item-shadow mb-1.5 py-2 px-4 rounded-xl box-border min-h-12 h-max items-center flex flex-row gap-3"
     [collabAnchor]="question.bankId ?? ''"
     cdkDrag
+    [cdkDragDisabled]="!!hosted && (!hosted.canEdit() || !allowCreate())"
   >
     <div
       [class.justify-between]="mediaPlacement() === 'inline'"
       [class.items-center]="mediaPlacement() === 'inline'"
       [class.flex-col]="mediaPlacement() === 'under'"
-      class="w-4/12 flex pr-10 box-border h-full"
+      class="flex-[4] min-w-[10rem] flex gap-2 box-border h-full"
     >
       <div class="flex-grow min-w-0 flex items-baseline gap-1.5">
         <strong class="shrink-0">Câu {{ $index + 1 }}:</strong>
@@ -48,7 +49,7 @@
           [yText]="hosted ? hosted.getQuestionYText(question.bankId ?? '', 'question') : null"
           [value]="question.question"
           (valueChange)="onOfflineFieldChange(question, 'question', $event)"
-          (committed)="onOfflineCommit()"
+          (committed)="onFieldCommit(question, $index, 'question', $event)"
           [anchorId]="question.bankId ?? ''"
           field="question"
           [multiline]="true"
@@ -61,7 +62,7 @@
         />
       </div>
       @if(question.mediaSrc){
-      <div class="w-max mx-4">
+      <div class="w-max shrink-0">
         @if(question.type === questionType.VIDEO){
         <video
           class="w-40 rounded-xl"
@@ -81,14 +82,14 @@
       }
     </div>
     <div
-      class="w-4/12 flex justify-between items-center pr-2 box-border h-full"
+      class="flex-[3] min-w-[8rem] flex justify-between items-center box-border h-full"
     >
       <app-collab-text-field
         class="flex-grow min-w-0"
         [yText]="hosted ? hosted.getQuestionYText(question.bankId ?? '', 'answer') : null"
         [value]="question.answer"
         (valueChange)="onOfflineFieldChange(question, 'answer', $event)"
-        (committed)="onOfflineCommit()"
+        (committed)="onFieldCommit(question, $index, 'answer', $event)"
         [anchorId]="question.bankId ?? ''"
         field="answer"
         [multiline]="true"
@@ -102,14 +103,14 @@
       />
     </div>
     <div
-      class="w-2/12 flex justify-between items-center pr-2 box-border h-full"
+      class="w-20 shrink-0 flex justify-between items-center box-border h-full"
     >
       <inline-edit
         #valueField
-        class="flex-grow"
+        class="flex-grow min-w-0"
         [enabled]="!hosted || hosted.canEdit()"
         (modeChange)="onValueModeChange(question, $event)"
-        (save)="saveValue(question)"
+        (save)="saveValue(question, $index)"
         (cancel)="cancelValue(question)"
       >
         <ng-template inlineView>
@@ -119,7 +120,7 @@
           <mat-form-field
             appearance="outline"
             subscriptSizing="dynamic"
-            class="w-24 max-w-full"
+            class="w-20 max-w-full"
           >
             @if (context() === 'vd') {
               <mat-select [value]="question.value" [aria-label]="'Điểm câu ' + ($index + 1)"
@@ -148,23 +149,21 @@
       </inline-edit>
     </div>
     <div
-      class="flex flex-grow flex-wrap items-center gap-1"
+      class="w-32 shrink-0 flex flex-wrap items-center justify-end gap-0.5"
       [class.opacity-0]="!hosted"
       [class.group-hover:opacity-100]="!hosted"
     >
-      @if (presence && presence.showCursors()) {
-        @let rowPeers = presence.peersForAnchor(question.bankId ?? '');
-        @if (rowPeers.length) {
-          <span class="inline-flex flex-wrap items-center gap-1 mr-1">
-            @for (peer of rowPeers; track peer.tabId) {
-              <span
-                class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[11px] font-medium leading-none max-w-28 truncate"
-                [style.background-color]="collabColor(peer.colorIndex).bg"
-                [style.color]="collabColor(peer.colorIndex).fg"
-              >{{ peer.username }}</span>
-            }
-          </span>
-        }
+      @let peers = rowPeers(question.bankId);
+      @if (peers.length) {
+        <span class="inline-flex flex-wrap items-center gap-1 mr-1">
+          @for (peer of peers; track peer.accountId) {
+            <span
+              class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[11px] font-medium leading-none max-w-28 truncate"
+              [style.background-color]="collabColor(peer.colorIndex).bg"
+              [style.color]="collabColor(peer.colorIndex).fg"
+            >{{ peer.username }}</span>
+          }
+        </span>
       }
       @if (allowDelete()) {
       <button mat-icon-button matTooltip="Xoá câu hỏi"
@@ -177,13 +176,14 @@
       <button mat-icon-button matTooltip="Đính kèm tệp" [disabled]="!!hosted && !hosted.canEdit()" (click)="attachment.click()">
         <mat-icon>attach_file</mat-icon>
       </button>
-      <div class="flex flex-grow"></div>
+      @if (!hosted || (hosted.canEdit() && allowCreate())) {
       <mat-icon
         class="cursor-move"
         cdkDragHandle
         matTooltip="Kéo để di chuyển vị trí câu hỏi"
         >drag_indicator</mat-icon
       >
+      }
     </div>
   </div>
   } @if (allowCreate()) {

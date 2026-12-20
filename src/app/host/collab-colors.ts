@@ -10,16 +10,16 @@ export interface CollabColor {
  * dark and light Material 3 surfaces.
  */
 export const COLLAB_COLORS: readonly CollabColor[] = [
-  { bg: '#e11d48', fg: '#ffffff', soft: 'rgba(225, 29, 72, 0.24)', ring: '#fb7185' },   // Rose
-  { bg: '#2563eb', fg: '#ffffff', soft: 'rgba(37, 99, 235, 0.26)', ring: '#60a5fa' },   // Blue
-  { bg: '#059669', fg: '#ffffff', soft: 'rgba(5, 150, 105, 0.24)', ring: '#34d399' },   // Emerald
-  { bg: '#d97706', fg: '#ffffff', soft: 'rgba(217, 119, 6, 0.24)', ring: '#fbbf24' },   // Amber
-  { bg: '#7c3aed', fg: '#ffffff', soft: 'rgba(124, 58, 237, 0.26)', ring: '#a78bfa' },  // Violet
-  { bg: '#0891b2', fg: '#ffffff', soft: 'rgba(8, 145, 178, 0.24)', ring: '#22d3ee' },   // Cyan
-  { bg: '#c026d3', fg: '#ffffff', soft: 'rgba(192, 38, 211, 0.24)', ring: '#e879f9' },  // Fuchsia
-  { bg: '#ea580c', fg: '#ffffff', soft: 'rgba(234, 88, 12, 0.24)', ring: '#fb923c' },   // Orange
-  { bg: '#0d9488', fg: '#ffffff', soft: 'rgba(13, 148, 136, 0.24)', ring: '#2dd4bf' },  // Teal
-  { bg: '#4f46e5', fg: '#ffffff', soft: 'rgba(79, 70, 229, 0.26)', ring: '#818cf8' },   // Indigo
+  { bg: '#e11d48', fg: '#ffffff', soft: 'rgba(225, 29, 72, 0.24)', ring: '#fb7185' },   // Rose (4.70:1)
+  { bg: '#2563eb', fg: '#ffffff', soft: 'rgba(37, 99, 235, 0.26)', ring: '#60a5fa' },   // Blue (5.17:1)
+  { bg: '#047857', fg: '#ffffff', soft: 'rgba(5, 150, 105, 0.24)', ring: '#34d399' },   // Emerald (5.48:1)
+  { bg: '#b45309', fg: '#ffffff', soft: 'rgba(217, 119, 6, 0.24)', ring: '#fbbf24' },   // Amber (5.02:1)
+  { bg: '#7c3aed', fg: '#ffffff', soft: 'rgba(124, 58, 237, 0.26)', ring: '#a78bfa' },  // Violet (5.70:1)
+  { bg: '#0e7490', fg: '#ffffff', soft: 'rgba(8, 145, 178, 0.24)', ring: '#22d3ee' },   // Cyan (5.36:1)
+  { bg: '#c026d3', fg: '#ffffff', soft: 'rgba(192, 38, 211, 0.24)', ring: '#e879f9' },  // Fuchsia (4.71:1)
+  { bg: '#c2410c', fg: '#ffffff', soft: 'rgba(234, 88, 12, 0.24)', ring: '#fb923c' },   // Orange (5.18:1)
+  { bg: '#0f766e', fg: '#ffffff', soft: 'rgba(13, 148, 136, 0.24)', ring: '#2dd4bf' },  // Teal (5.47:1)
+  { bg: '#4f46e5', fg: '#ffffff', soft: 'rgba(79, 70, 229, 0.26)', ring: '#818cf8' },   // Indigo (6.29:1)
 ];
 
 export function collabColor(colorIndex: number): CollabColor {

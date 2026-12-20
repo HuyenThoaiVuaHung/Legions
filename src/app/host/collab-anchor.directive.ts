@@ -1,4 +1,4 @@
-import { computed, Directive, effect, ElementRef, inject, input } from '@angular/core';
+import { computed, DestroyRef, Directive, effect, ElementRef, inject, input } from '@angular/core';
 import { collabColor } from './collab-colors';
 import { CollabPresenceService } from './collab-presence.service';
 
@@ -12,6 +12,7 @@ import { CollabPresenceService } from './collab-presence.service';
 export class CollabAnchorDirective {
   private readonly presence = inject(CollabPresenceService, { optional: true });
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly collabAnchor = input.required<string>();
   readonly collabField = input<string | undefined>(undefined);
@@ -36,6 +37,11 @@ export class CollabAnchorDirective {
       if (!this.presence || !anchorId) return;
       const unregister = this.presence.registerAnchor(anchorId, this.el.nativeElement);
       onCleanup(unregister);
+    });
+
+    this.destroyRef.onDestroy(() => {
+      this.el.nativeElement.classList.remove('collab-anchor-active');
+      this.el.nativeElement.style.removeProperty('--collab-ring-color');
     });
   }
 }
