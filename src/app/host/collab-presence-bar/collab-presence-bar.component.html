@@ -31,89 +31,40 @@
   <button
     mat-icon-button
     type="button"
-    class="presence-history-btn"
-    [matMenuTriggerFor]="activityMenu"
-    matTooltip="Hoạt động và tùy chọn cộng tác"
-    aria-label="Hoạt động và tùy chọn cộng tác"
-    (menuOpened)="onMenuOpened()">
-    <mat-icon>history</mat-icon>
+    class="presence-options-btn"
+    [matMenuTriggerFor]="optionsMenu"
+    matTooltip="Tùy chọn cộng tác"
+    aria-label="Tùy chọn cộng tác">
+    <mat-icon>tune</mat-icon>
   </button>
 </div>
 
 <mat-menu #peersMenu="matMenu" xPosition="before">
   @for (peer of uniquePeers(); track peer.accountId) {
     <button mat-menu-item (click)="followPeer(peer)">
-      <span class="menu-peer-row">
-        <span
-          class="menu-avatar"
-          [style.background]="colorOf(peer.colorIndex).bg"
-          [style.color]="colorOf(peer.colorIndex).fg"
-          aria-hidden="true">
-          {{ initialsOf(peer.username) }}
-        </span>
-        <span class="menu-peer-meta">
-          <span class="menu-peer-name">{{ peer.username }} · {{ accessLabel(peer.access) }}</span>
-          <span class="menu-peer-sub">
-            @if (peer.typing) {
-              Đang nhập tại {{ sectionLabel(peer.route) }}
-            } @else {
-              {{ sectionLabel(peer.route) }}
-            }
-          </span>
-        </span>
-        @if (presence.followingAccountId() === peer.accountId) {
-          <mat-icon class="menu-follow-check" aria-hidden="true">check</mat-icon>
-        }
-      </span>
+      <mat-icon [style.color]="colorOf(peer.colorIndex).bg">
+        {{ presence.followingAccountId() === peer.accountId ? 'check_circle' : 'circle' }}
+      </mat-icon>
+      {{ peer.username }} · {{ sectionLabel(peer.route) }}
     </button>
   }
 </mat-menu>
 
-<mat-menu #activityMenu="matMenu" xPosition="before" class="presence-activity-menu">
-  <div class="menu-toggles" (click)="$event.stopPropagation()">
-    <div class="menu-toggle-row">
-      <span class="text-xs font-medium">Hiển thị con trỏ</span>
-      <mat-slide-toggle
-        [checked]="presence.showCursors()"
-        aria-label="Hiển thị con trỏ"
-        (change)="presence.toggleCursors()">
-      </mat-slide-toggle>
-    </div>
-    <div class="menu-toggle-row">
-      <span class="text-xs font-medium">Âm thanh thông báo</span>
-      <mat-slide-toggle
-        [checked]="presence.soundEnabled()"
-        aria-label="Âm thanh thông báo"
-        (change)="presence.toggleSound()">
-      </mat-slide-toggle>
-    </div>
-  </div>
-
-  <mat-divider />
-
-  <div class="menu-activity-list">
-    @if (activities().length === 0) {
-      <p class="menu-empty">Chưa có hoạt động nào gần đây.</p>
-    } @else {
-      @for (event of activities(); track event.id) {
-        <button mat-menu-item class="menu-activity-item" (click)="jumpToActivity(event)">
-          <span class="menu-activity-row">
-            <span
-              class="menu-avatar menu-avatar-sm"
-              [style.background]="colorOf(event.colorIndex).bg"
-              [style.color]="colorOf(event.colorIndex).fg"
-              aria-hidden="true">
-              {{ initialsOf(event.username) }}
-            </span>
-            <span class="menu-peer-meta">
-              <span class="menu-activity-text">
-                <strong>{{ event.username }}</strong>{{ ' ' + event.summary }}
-              </span>
-              <span class="menu-peer-sub">{{ sectionLabel(event.route) }} · {{ relativeTime(event.ts) }}</span>
-            </span>
-          </span>
-        </button>
-      }
-    }
-  </div>
+<mat-menu #optionsMenu="matMenu" xPosition="before" class="presence-options-menu">
+  <button
+    mat-menu-item
+    role="menuitemcheckbox"
+    [attr.aria-checked]="presence.showCursors()"
+    (click)="presence.toggleCursors()">
+    <mat-icon>{{ presence.showCursors() ? 'check_box' : 'check_box_outline_blank' }}</mat-icon>
+    Hiển thị con trỏ
+  </button>
+  <button
+    mat-menu-item
+    role="menuitemcheckbox"
+    [attr.aria-checked]="presence.soundEnabled()"
+    (click)="presence.toggleSound()">
+    <mat-icon>{{ presence.soundEnabled() ? 'check_box' : 'check_box_outline_blank' }}</mat-icon>
+    Âm thanh thông báo
+  </button>
 </mat-menu>

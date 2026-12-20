@@ -439,15 +439,10 @@ try {
   );
   console.log('PASS  Clicking avatar followed Bob, jumped to Tăng tốc, and stopped via toaster');
 
-  // 4. Activity feed + cursor toggle in native history menu
-  await aliceTab.eval(`document.querySelector('app-collab-presence-bar button.presence-history-btn').click(); true`);
-  await waitFor('history menu opened', () => aliceTab.eval(`!!document.querySelector('.presence-activity-menu')`));
-  await waitFor('activity feed populated', () =>
-    aliceTab.eval(`document.querySelectorAll('.presence-activity-menu .menu-activity-item').length >= 1`),
-  );
-  console.log('PASS  Session activity feed populated in history menu');
-
-  await aliceTab.eval(`document.querySelector('.presence-activity-menu mat-slide-toggle button').click(); true`);
+  // 4. Cursor toggle in native options menu
+  await aliceTab.eval(`document.querySelector('app-collab-presence-bar button.presence-options-btn').click(); true`);
+  await waitFor('options menu opened', () => aliceTab.eval(`!!document.querySelector('.presence-options-menu')`));
+  await aliceTab.eval(`document.querySelector('.presence-options-menu button[role="menuitemcheckbox"]').click(); true`);
   await waitFor('showCursors toggled off', () => aliceTab.eval(`['0', 'false'].includes(localStorage.getItem('legion.collab.showCursors') ?? '')`));
   console.log('PASS  Cursor visibility toggle persisted cleanly');
 
