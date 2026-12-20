@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatIcon } from '@angular/material/icon';
-import { MatChipsModule } from '@angular/material/chips';
 import { MatTooltip } from '@angular/material/tooltip';
 import { RouterLink } from '@angular/router';
 import { AssetService } from '../../core/services/asset.service';
@@ -17,7 +16,7 @@ export interface Crumb {
 @Component({
   selector: 'app-navbar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, MatIcon, MatChipsModule, MatTooltip],
+  imports: [FormsModule, RouterLink, MatIcon, MatTooltip],
   template: `
     <header class="w-full box-border">
       <div class="navbar-main px-3 sm:px-6 xl:px-10 py-4 flex items-center justify-between gap-2 sm:gap-5">
@@ -60,9 +59,16 @@ export interface Crumb {
           }
         </span>
         @if (status(); as label) {
-          <mat-chip-set class="navbar-status shrink-0 ml-1 sm:ml-2" role="status" aria-live="polite">
-            <mat-chip>{{ label }}</mat-chip>
-          </mat-chip-set>
+          <span
+            class="navbar-status shrink-0 ml-1 sm:ml-2"
+            [class.navbar-status-error]="statusError()"
+            role="status"
+            aria-live="polite"
+            tabindex="0"
+            [matTooltip]="label"
+            [attr.aria-label]="label">
+            <mat-icon aria-hidden="true">{{ statusIcon() || 'cloud_done' }}</mat-icon>
+          </span>
         }
       </div>
       <nav class="flex shrink-0 items-center gap-1 sm:gap-2"><ng-content /></nav>
@@ -83,8 +89,26 @@ export interface Crumb {
     }
     header:has(.navbar-ribbon:not(:empty)) .navbar-main { padding-block: .5rem; }
     .navbar-status {
-      --mat-chip-container-height: 22px;
-      --mat-chip-label-text-size: 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.75rem;
+      height: 1.75rem;
+      border-radius: 9999px;
+      color: var(--mat-sys-on-surface-variant);
+      outline: none;
+    }
+    .navbar-status mat-icon {
+      font-size: 20px;
+      width: 20px;
+      height: 20px;
+    }
+    .navbar-status:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: 1px;
+    }
+    .navbar-status-error {
+      color: var(--mat-sys-error);
     }
     .crumb-editable {
       appearance: none;
@@ -127,6 +151,8 @@ export interface Crumb {
 export class NavbarComponent {
   readonly trail = input<readonly Crumb[]>([]);
   readonly status = input('');
+  readonly statusIcon = input('');
+  readonly statusError = input(false);
   protected readonly assets = inject(AssetService);
   private readonly palette = inject(PaletteService);
   private readonly crumbInput = viewChild<ElementRef<HTMLInputElement>>('crumbInput');

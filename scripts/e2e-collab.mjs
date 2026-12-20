@@ -157,7 +157,7 @@ class PageHandle {
   }
 
   async statusChipText() {
-    return this.eval(`document.querySelector('.navbar-status mat-chip')?.textContent?.trim() ?? ''`);
+    return this.eval(`document.querySelector('.navbar-status')?.getAttribute('aria-label')?.trim() ?? ''`);
   }
 
   async goto(url) {
@@ -414,7 +414,7 @@ try {
   );
   console.log('PASS  Offline disconnect cleared ghost peers and reconnected with synced state');
 
-  // 3. Bob switches to TT -> Alice sees tab dot -> Alice clicks Bob in popover -> jumps to TT
+  // 3. Bob switches to TT -> Alice sees tab dot -> Alice clicks Bob's avatar -> follows & jumps to TT
   await bobTab.eval(`document.querySelector('a[href$="/tt"]').click(); true`);
   await waitFor('bob navigated to tt', () => bobTab.eval(`location.pathname.endsWith('/tt')`));
   await waitFor('alice sees presence dot on TT tab', () =>
@@ -422,32 +422,32 @@ try {
   );
   console.log('PASS  Round tab presence dot appeared on Tăng tốc');
 
-  await aliceTab.eval(`document.querySelector('app-collab-presence-bar .presence-trigger').click(); true`);
-  await waitFor('popover lists bob_e2e', () =>
-    aliceTab.eval(`document.querySelector('.presence-popover')?.textContent?.includes('bob_e2e')`),
+  await waitFor('bob avatar visible in presence bar', () =>
+    aliceTab.eval(`!!document.querySelector('app-collab-presence-bar button.presence-avatar[aria-label*="bob_e2e"]')`),
   );
-  await aliceTab.eval(`(() => {
-    const btn = [...document.querySelectorAll('.presence-popover .row-item')].find(b => b.textContent.includes('bob_e2e'));
-    btn.click();
-    return true;
-  })()`);
+  await aliceTab.eval(`document.querySelector('app-collab-presence-bar button.presence-avatar[aria-label*="bob_e2e"]').click(); true`);
   await waitFor('alice jumped to /tt', () => aliceTab.eval(`location.pathname.endsWith('/tt')`));
-  console.log('PASS  Click-to-jump navigated Alice to Bob on Tăng tốc');
-
-  // 4. Activity feed + cursor toggle
-  await aliceTab.eval(`document.querySelector('app-collab-presence-bar .presence-trigger').click(); true`);
-  await waitFor('popover reopened', () => aliceTab.eval(`!!document.querySelector('.presence-popover')`));
-  await aliceTab.eval(`(() => {
-    const tab = [...document.querySelectorAll('.presence-popover .tab-btn')].find(b => b.textContent.includes('Hoạt động'));
-    tab.click();
-    return true;
-  })()`);
-  await waitFor('activity feed populated', () =>
-    aliceTab.eval(`document.querySelectorAll('.presence-popover .row-item').length >= 1`),
+  await waitFor('follow toaster visible with stop button', () =>
+    aliceTab.eval(`(() => {
+      const snack = document.querySelector('mat-snack-bar-container');
+      return !!snack && snack.textContent.includes('Đang theo dõi bob_e2e') && snack.textContent.includes('Dừng');
+    })()`),
   );
-  console.log('PASS  Session activity feed populated in popover');
+  await aliceTab.eval(`document.querySelector('mat-snack-bar-container button')?.click(); true`);
+  await waitFor('follow state cleared after clicking stop', () =>
+    aliceTab.eval(`document.querySelector('app-collab-presence-bar button.presence-avatar[aria-label*="bob_e2e"]')?.getAttribute('aria-pressed') === 'false'`),
+  );
+  console.log('PASS  Clicking avatar followed Bob, jumped to Tăng tốc, and stopped via toaster');
 
-  await aliceTab.eval(`document.querySelector('.presence-popover mat-slide-toggle button').click(); true`);
+  // 4. Activity feed + cursor toggle in native history menu
+  await aliceTab.eval(`document.querySelector('app-collab-presence-bar button.presence-history-btn').click(); true`);
+  await waitFor('history menu opened', () => aliceTab.eval(`!!document.querySelector('.presence-activity-menu')`));
+  await waitFor('activity feed populated', () =>
+    aliceTab.eval(`document.querySelectorAll('.presence-activity-menu .menu-activity-item').length >= 1`),
+  );
+  console.log('PASS  Session activity feed populated in history menu');
+
+  await aliceTab.eval(`document.querySelector('.presence-activity-menu mat-slide-toggle button').click(); true`);
   await waitFor('showCursors toggled off', () => aliceTab.eval(`['0', 'false'].includes(localStorage.getItem('legion.collab.showCursors') ?? '')`));
   console.log('PASS  Cursor visibility toggle persisted cleanly');
 

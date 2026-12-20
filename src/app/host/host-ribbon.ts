@@ -7,4 +7,6 @@ export class HostRibbon {
   readonly title = signal('');
   readonly onRename = signal<((name: string) => void | Promise<void>) | null>(null);
   readonly status = signal('');
+  readonly statusIcon = signal('');
+  readonly statusError = signal(false);
 }

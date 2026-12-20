@@ -1,5 +1,5 @@
 <div class="w-full h-screen box-border flex flex-col">
-  <app-navbar [trail]="trail" [status]="ribbon.status()">
+  <app-navbar [trail]="trail" [status]="ribbon.status()" [statusIcon]="ribbon.statusIcon()" [statusError]="ribbon.statusError()">
     @if (ribbon.actions(); as actions) {
       <ng-container [ngTemplateOutlet]="actions" />
     } @else if (store.profile(); as profile) {

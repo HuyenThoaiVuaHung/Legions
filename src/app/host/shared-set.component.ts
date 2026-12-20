@@ -8,7 +8,7 @@ import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressBar } from '@angular/material/progress-bar';
-import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatSnackBar, MatSnackBarRef, TextOnlySnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -70,6 +70,9 @@ export class SharedSetComponent implements OnInit, OnDestroy {
   private openSeq = 0;
   private lastJumpNonce = 0;
   private lastNotifId = '';
+  private followSnackRef?: MatSnackBarRef<TextOnlySnackBar>;
+  private lastFollowedAccountId = '';
+  private lastFollowedLocation = '';
 
   protected readonly sections: readonly { path: CollabSection; label: string }[] = [
     { path: 'general', label: 'Cài đặt chung' },
@@ -91,26 +94,40 @@ export class SharedSetComponent implements OnInit, OnDestroy {
       this.ribbon.onRename.set(set?.item.access === 'owner' ? (name) => this.renameInline(name) : null);
 
       let label = '';
+      let icon = '';
+      let isError = false;
       if (set) {
         if (conn === 'revoked') {
           label = 'Hết quyền truy cập';
+          icon = 'cloud_off';
+          isError = true;
         } else if (err) {
           label = 'Lỗi lưu dữ liệu';
+          icon = 'cloud_off';
+          isError = true;
         } else if (conn === 'connecting') {
           label = 'Đang kết nối…';
+          icon = 'cloud_upload';
         } else if (!this.editor.online() || conn === 'disconnected') {
           label = 'Mất kết nối';
+          icon = 'cloud_off';
         } else if (!this.editor.synced()) {
           label = 'Đang đồng bộ…';
+          icon = 'cloud_upload';
         } else if (this.editor.saving()) {
           label = 'Đang lưu…';
+          icon = 'cloud_upload';
         } else if (!this.editor.hasEditAccess()) {
           label = 'Chỉ xem';
+          icon = 'visibility';
         } else {
           label = 'Đã đồng bộ';
+          icon = 'cloud_done';
         }
       }
       this.ribbon.status.set(label);
+      this.ribbon.statusIcon.set(icon);
+      this.ribbon.statusError.set(isError);
     });
 
     effect(() => {
@@ -143,9 +160,48 @@ export class SharedSetComponent implements OnInit, OnDestroy {
     });
 
     effect(() => {
+      const followId = this.presence.followingAccountId();
+      if (!followId) {
+        this.dismissFollowSnack();
+        this.lastFollowedAccountId = '';
+        this.lastFollowedLocation = '';
+        return;
+      }
+      const peer = this.presence.followingPeer();
+      if (!peer) {
+        this.presence.stopFollowing();
+        return;
+      }
+      const loc = `${peer.route}|${peer.subTab ?? ''}|${peer.anchorId ?? ''}`;
+      if (followId !== this.lastFollowedAccountId) {
+        this.lastFollowedAccountId = followId;
+        this.lastFollowedLocation = loc;
+        this.dismissFollowSnack();
+        const ref = this.snackBar.open(`Đang theo dõi ${peer.username}`, 'Dừng');
+        this.followSnackRef = ref;
+        ref.onAction()
+          .pipe(take(1), takeUntil(ref.afterDismissed()), takeUntilDestroyed(this.destroyRef))
+          .subscribe(() => {
+            this.presence.stopFollowing();
+          });
+        return;
+      }
+      if (loc !== this.lastFollowedLocation) {
+        this.lastFollowedLocation = loc;
+        this.presence.jumpTo({
+          route: peer.route,
+          subTab: peer.subTab,
+          anchorId: peer.anchorId,
+          colorIndex: peer.colorIndex,
+        });
+      }
+    });
+
+    effect(() => {
       const notif = this.presence.notification();
       if (!notif || notif.id === this.lastNotifId) return;
       this.lastNotifId = notif.id;
+      if (this.presence.followingAccountId()) return;
       const ref = this.snackBar.open(
         notif.message,
         notif.anchorId ? 'Đi tới' : undefined,
@@ -400,15 +456,24 @@ export class SharedSetComponent implements OnInit, OnDestroy {
     }
   }
 
+  private dismissFollowSnack(): void {
+    const ref = this.followSnackRef;
+    this.followSnackRef = undefined;
+    ref?.dismiss();
+  }
+
   async canLeave(): Promise<boolean> { return await this.editor.finish(); }
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.dismissFollowSnack();
     this.ribbon.actions.set(null);
     this.ribbon.tools.set(null);
     this.ribbon.title.set('');
     this.ribbon.onRename.set(null);
     this.ribbon.status.set('');
+    this.ribbon.statusIcon.set('');
+    this.ribbon.statusError.set(false);
     this.editor.close();
   }
 }

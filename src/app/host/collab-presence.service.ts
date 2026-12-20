@@ -77,6 +77,14 @@ export class CollabPresenceService implements OnDestroy {
   readonly showCursors = signal<boolean>(readBoolPref(SHOW_CURSORS_KEY, true));
   readonly soundEnabled = signal<boolean>(readBoolPref(SOUND_ENABLED_KEY, true));
   readonly jumpRequest = signal<CollabJumpTarget | null>(null);
+  readonly followingAccountId = signal<string | null>(null);
+  readonly followingPeer = computed<BankPresence | null>(() => {
+    const id = this.followingAccountId();
+    if (!id) return null;
+    const matches = this.remotePeers().filter((p) => p.accountId === id);
+    if (!matches.length) return null;
+    return this.dedupeByAccount(matches)[0] ?? null;
+  });
   readonly notification = signal<CollabNotification | null>(null);
   readonly accountId = signal('');
   readonly username = signal('');
@@ -125,6 +133,7 @@ export class CollabPresenceService implements OnDestroy {
     this.presenceTimer = undefined;
     this.lastSentPayload = undefined;
     this.peers.set([]);
+    this.followingAccountId.set(null);
   }
 
   onPresence(peers: BankPresence[]): void {
@@ -200,6 +209,7 @@ export class CollabPresenceService implements OnDestroy {
     this.activities.set([]);
     this.notification.set(null);
     this.jumpRequest.set(null);
+    this.followingAccountId.set(null);
     this.lastNotifyByUser.clear();
     this.lastSentPayload = undefined;
     this.lastPresenceSentAt = 0;
@@ -290,6 +300,26 @@ export class CollabPresenceService implements OnDestroy {
 
   jumpTo(target: Omit<CollabJumpTarget, 'nonce'>): void {
     this.jumpRequest.set({ ...target, nonce: ++this.jumpNonce });
+  }
+
+  followPeer(peer: BankPresence): void {
+    if (this.followingAccountId() === peer.accountId) {
+      this.stopFollowing();
+      return;
+    }
+    this.followingAccountId.set(peer.accountId);
+    this.jumpTo({
+      route: peer.route,
+      subTab: peer.subTab,
+      anchorId: peer.anchorId,
+      colorIndex: peer.colorIndex,
+    });
+  }
+
+  stopFollowing(): void {
+    if (this.followingAccountId() !== null) {
+      this.followingAccountId.set(null);
+    }
   }
 
   registerAnchor(anchorId: string, el: HTMLElement): () => void {
