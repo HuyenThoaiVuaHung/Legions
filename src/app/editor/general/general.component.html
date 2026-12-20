@@ -41,7 +41,7 @@
         title="Tên trận đấu"
         description="Tên trận đấu sẽ được hiển thị ở màn hình chờ."
       >
-        <div class="w-full max-w-[30rem]" collabAnchor="match-name" collabField="matchName">
+        <div class="w-full max-w-[30rem]" collabAnchor="match-name" collabField="matchName" [collabHighlight]="false">
           <app-collab-text-field
             class="w-full"
             [yText]="hosted ? hosted.getSettingsYText('matchName') : null"

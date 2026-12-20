@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { BankPresence, CollabSection } from '../../core/contracts/bank';
 import { collabColor, collabInitials } from '../collab-colors';
@@ -32,13 +33,16 @@ const SECTION_LABELS: Readonly<Record<CollabSection, string>> = {
 })
 export class CollabPresenceBarComponent {
   protected readonly presence = inject(CollabPresenceService);
+  private readonly snackBar = inject(MatSnackBar);
 
   protected readonly uniquePeers = this.presence.uniqueRemotePeers;
   protected readonly visibleAvatars = computed(() => this.uniquePeers().slice(0, MAX_VISIBLE_AVATARS));
   protected readonly overflowCount = computed(() => Math.max(0, this.uniquePeers().length - MAX_VISIBLE_AVATARS));
 
   protected followPeer(peer: BankPresence): void {
-    this.presence.followPeer(peer);
+    if (!this.presence.followPeer(peer)) {
+      this.snackBar.open(`Không thể theo dõi ${peer.username} vì họ đang theo dõi bạn.`, 'Đóng', { duration: 3000 });
+    }
   }
 
   protected peerTooltip(peer: BankPresence): string {
@@ -47,7 +51,9 @@ export class CollabPresenceBarComponent {
       : this.sectionLabel(peer.route);
     const suffix = this.presence.followingAccountId() === peer.accountId
       ? ' · Bấm để dừng theo dõi'
-      : ' · Bấm để theo dõi';
+      : this.presence.wouldCycleIfFollowing(peer)
+        ? ' · Đang theo dõi bạn'
+        : ' · Bấm để theo dõi';
     return `${peer.username} (${where})${suffix}`;
   }
 

@@ -3,7 +3,7 @@
 <div class="w-full h-full gap-6 flex flex-col xl:flex-row">
   <div class="flex flex-col flex-grow h-full min-w-0">
     <div class="flex flex-wrap items-center justify-between gap-3 min-h-10 mb-3">
-      <div class="flex flex-wrap items-baseline gap-2.5" collabAnchor="obstacle" collabField="obstacle">
+      <div class="flex flex-wrap items-baseline gap-2.5" collabAnchor="obstacle" collabField="obstacle" [collabHighlight]="false">
         <span class="mat-label-large opacity-75">Chướng ngại vật:</span>
         <app-collab-text-field
           [yText]="hosted ? hosted.getSettingsYText('obstacle') : null"

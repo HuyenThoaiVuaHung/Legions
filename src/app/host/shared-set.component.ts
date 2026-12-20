@@ -73,6 +73,7 @@ export class SharedSetComponent implements OnInit, OnDestroy {
   private followSnackRef?: MatSnackBarRef<TextOnlySnackBar>;
   private lastFollowedAccountId = '';
   private lastFollowedLocation = '';
+  private pendingFollowJumpRoute: CollabSection | null = null;
 
   protected readonly sections: readonly { path: CollabSection; label: string }[] = [
     { path: 'general', label: 'Cài đặt chung' },
@@ -151,8 +152,13 @@ export class SharedSetComponent implements OnInit, OnDestroy {
         });
       };
       if (this.currentSection() !== jump.route) {
+        this.pendingFollowJumpRoute = jump.route;
         void this.router.navigate([jump.route], { relativeTo: this.route }).then(() => {
           scrollAfterFrame();
+        }).finally(() => {
+          if (this.pendingFollowJumpRoute === jump.route) {
+            this.pendingFollowJumpRoute = null;
+          }
         });
       } else {
         scrollAfterFrame();
@@ -227,7 +233,13 @@ export class SharedSetComponent implements OnInit, OnDestroy {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(() => {
-        this.presence.setRoute(this.currentSection());
+        const section = this.currentSection();
+        if (this.pendingFollowJumpRoute === section) {
+          this.pendingFollowJumpRoute = null;
+        } else if (this.presence.followingAccountId()) {
+          this.presence.stopFollowing();
+        }
+        this.presence.setRoute(section);
       });
   }
 

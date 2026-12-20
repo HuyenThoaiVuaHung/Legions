@@ -98,6 +98,7 @@ export class CollabTextFieldComponent {
   private dirtyDuringFocus = false;
   private lastPublishedKey = '';
   private valueAtFocus = '';
+  private readonly lastResolvedRanges = new Map<string, { start: number; end: number; caret: number }>();
 
   protected readonly currentText = computed(() => {
     const raw = this.yText() ? this.yValue() : (this.offlineDraft() ?? this.value());
@@ -126,6 +127,10 @@ export class CollabTextFieldComponent {
 
   protected readonly remoteRanges = computed<RemoteRange[]>(() => {
     const peers = this.remotePeers();
+    const activeIds = new Set(peers.map((p) => p.accountId));
+    for (const key of this.lastResolvedRanges.keys()) {
+      if (!activeIds.has(key)) this.lastResolvedRanges.delete(key);
+    }
     if (peers.length === 0) return [];
     this.yTick();
     const text = this.currentText();
@@ -143,12 +148,25 @@ export class CollabTextFieldComponent {
         if (anchorAbs && headAbs && anchorAbs.type === yt && headAbs.type === yt) {
           const a = Math.max(0, Math.min(len, anchorAbs.index));
           const h = Math.max(0, Math.min(len, headAbs.index));
+          const resolved = { start: Math.min(a, h), end: Math.max(a, h), caret: h };
+          this.lastResolvedRanges.set(peer.accountId, resolved);
           return {
             peer,
             color,
-            start: Math.min(a, h),
-            end: Math.max(a, h),
-            caret: h,
+            ...resolved,
+            hasSelection: true,
+          };
+        }
+        // Remote presence arrives before the debounced Yjs text batch; hold the last
+        // valid caret position instead of bouncing the cursor to the corner badge.
+        const cached = this.lastResolvedRanges.get(peer.accountId);
+        if (cached) {
+          return {
+            peer,
+            color,
+            start: Math.max(0, Math.min(len, cached.start)),
+            end: Math.max(0, Math.min(len, cached.end)),
+            caret: Math.max(0, Math.min(len, cached.caret)),
             hasSelection: true,
           };
         }
@@ -224,6 +242,7 @@ export class CollabTextFieldComponent {
   constructor() {
     effect((onCleanup) => {
       const yt = this.yText();
+      this.lastResolvedRanges.clear();
       if (!yt) return;
 
       this.yValue.set(this.normalizeText(yt.toString()));

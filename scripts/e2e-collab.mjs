@@ -312,6 +312,15 @@ try {
     bobTab.eval(`document.querySelector('app-collab-text-field input')?.value === 'OLYMPIA' && !!document.querySelector('app-collab-text-field .collab-caret')`),
   );
 
+  // Only the input highlights, not the whole anchor row/wrapper
+  const highlightCheck = await bobTab.eval(`({
+    fieldHighlighted: !!document.querySelector('app-collab-text-field .collab-field.collab-field-remote'),
+    rowHighlighted: !!document.querySelector('[collabAnchor="obstacle"].collab-anchor-active'),
+  })`);
+  assert.equal(highlightCheck.fieldHighlighted, true, 'Expected collab input itself to be highlighted');
+  assert.equal(highlightCheck.rowHighlighted, false, 'Expected anchor wrapper/row NOT to be highlighted');
+  console.log('PASS  Only the focused collab input is highlighted, not the wrapper row');
+
   // Verify remote caret causes 0px inline width shift
   const caretWidth = await bobTab.eval(`(() => {
     const caret = document.querySelector('app-collab-text-field .collab-caret');
@@ -354,8 +363,18 @@ try {
   const bobCaretCount = await bobTab.eval(`document.querySelectorAll('app-collab-text-field .collab-caret').length`);
   assert.equal(bobAvatarCount, 1, `Expected 1 deduplicated avatar for alice_e2e, got ${bobAvatarCount}`);
   assert.equal(bobCaretCount, 1, `Expected 1 deduplicated caret for alice_e2e, got ${bobCaretCount}`);
+
+  // When the same account has 2 tabs on DIFFERENT sections, both tabs show a dot while the bar stays deduped to 1 avatar
+  await aliceTab2.eval(`document.querySelector('a[href$="/kd"]').click(); true`);
+  await waitFor('alice2 navigated to kd', () => aliceTab2.eval(`location.pathname.endsWith('/kd')`));
+  await waitFor('bob sees alice dots on both vcnv and kd tabs', () =>
+    bobTab.eval(`!!document.querySelector('a[href$="/vcnv"] span[style*="background"]') && !!document.querySelector('a[href$="/kd"] span[style*="background"]')`),
+  );
+  const bobAvatarCountDiffTabs = await bobTab.eval(`document.querySelectorAll('app-collab-presence-bar .presence-avatar').length`);
+  assert.equal(bobAvatarCountDiffTabs, 1, `Expected 1 avatar when alice_e2e is on 2 different tabs, got ${bobAvatarCountDiffTabs}`);
+
   await cdp.send('Target.closeTarget', { targetId: aliceTab2.targetId });
-  console.log('PASS  Multi-tab same account deduplicated to 1 avatar and 1 caret');
+  console.log('PASS  Multi-tab same account dedupes same-tab dots/carets/avatars and shows dots across different tabs');
 
   // Verify SQLite persistence via REST snapshot
   await waitFor('SQLite persisted converged obstacle text', async () => {
@@ -433,6 +452,19 @@ try {
       return !!snack && snack.textContent.includes('Đang theo dõi bob_e2e') && snack.textContent.includes('Dừng');
     })()`),
   );
+  // Mutual follow cycle is blocked while Alice follows Bob
+  await waitFor('bob sees alice following him', () =>
+    bobTab.eval(`document.querySelector('app-collab-presence-bar button.presence-avatar[aria-label*="alice_e2e"]')?.getAttribute('aria-label')?.includes('Đang theo dõi bạn')`),
+  );
+  await bobTab.eval(`document.querySelector('app-collab-presence-bar button.presence-avatar[aria-label*="alice_e2e"]').click(); true`);
+  await sleep(200);
+  const bobBlocked = await bobTab.eval(`document.querySelector('app-collab-presence-bar button.presence-avatar[aria-label*="alice_e2e"]')?.getAttribute('aria-pressed') === 'false'`);
+  assert.equal(bobBlocked, true, 'Expected mutual follow cycle to be blocked on Bob');
+  await waitFor('bob sees cycle blocked toaster', () =>
+    bobTab.eval(`document.querySelector('mat-snack-bar-container')?.textContent?.includes('Không thể theo dõi alice_e2e')`),
+  );
+  console.log('PASS  Mutual follow cycle prevented with clear feedback');
+
   await aliceTab.eval(`document.querySelector('mat-snack-bar-container button')?.click(); true`);
   await waitFor('follow state cleared after clicking stop', () =>
     aliceTab.eval(`document.querySelector('app-collab-presence-bar button.presence-avatar[aria-label*="bob_e2e"]')?.getAttribute('aria-pressed') === 'false'`),

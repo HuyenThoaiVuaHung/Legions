@@ -141,7 +141,21 @@ export class CollabPresenceService implements OnDestroy {
   }
 
   onPresence(peers: BankPresence[]): void {
-    this.peers.set(this.stripExpiredTyping(peers, Date.now()));
+    const cleaned = this.stripExpiredTyping(peers, Date.now());
+    this.peers.set(cleaned);
+    if (this.followingAccountId()) {
+      const target = this.followingPeer();
+      if (!target) {
+        this.stopFollowing();
+        return;
+      }
+      const cycle = this.findFollowCycle(target.tabId, cleaned);
+      if (cycle && this.tab === cycle.reduce((max, id) => (id.localeCompare(max) > 0 ? id : max), this.tab)) {
+        this.stopFollowing();
+        return;
+      }
+      this.pushPresence(false);
+    }
   }
 
   onActivityInit(events: BankActivityEvent[]): void {
@@ -287,16 +301,22 @@ export class CollabPresenceService implements OnDestroy {
   }
 
   peersForRoute(route: CollabSection): BankPresence[] {
-    return this.uniqueRemotePeers().filter((p) => p.route === route);
+    return this.dedupeByAccount(
+      this.remotePeers().filter((p) => p.route === route),
+    );
   }
 
   peersForSubTab(route: CollabSection, subTab: string): BankPresence[] {
-    return this.uniqueRemotePeers().filter((p) => p.route === route && p.subTab === subTab);
+    return this.dedupeByAccount(
+      this.remotePeers().filter((p) => p.route === route && p.subTab === subTab),
+    );
   }
 
   peersForAnchor(anchorId: string, field?: string): BankPresence[] {
-    return this.uniqueRemotePeers().filter(
-      (p) => p.anchorId === anchorId && (field === undefined || p.field === field),
+    return this.dedupeByAccount(
+      this.remotePeers().filter(
+        (p) => p.anchorId === anchorId && (field === undefined || p.field === field),
+      ),
     );
   }
 
@@ -304,23 +324,34 @@ export class CollabPresenceService implements OnDestroy {
     this.jumpRequest.set({ ...target, nonce: ++this.jumpNonce });
   }
 
-  followPeer(peer: BankPresence): void {
+  wouldCycleIfFollowing(peer: BankPresence): boolean {
+    if (peer.tabId === this.tab) return true;
+    return this.findFollowCycle(peer.tabId, this.peers()) !== null;
+  }
+
+  followPeer(peer: BankPresence): boolean {
     if (this.followingAccountId() === peer.accountId) {
       this.stopFollowing();
-      return;
+      return true;
+    }
+    if (this.wouldCycleIfFollowing(peer)) {
+      return false;
     }
     this.followingAccountId.set(peer.accountId);
+    this.pushPresence(false);
     this.jumpTo({
       route: peer.route,
       subTab: peer.subTab,
       anchorId: peer.anchorId,
       colorIndex: peer.colorIndex,
     });
+    return true;
   }
 
   stopFollowing(): void {
     if (this.followingAccountId() !== null) {
       this.followingAccountId.set(null);
+      this.pushPresence(false);
     }
   }
 
@@ -424,10 +455,35 @@ export class CollabPresenceService implements OnDestroy {
     return changed ? next : list;
   }
 
+  private findFollowCycle(targetTabId: string, peers: BankPresence[]): string[] | null {
+    const byTab = new Map<string, BankPresence>();
+    for (const peer of peers) byTab.set(peer.tabId, peer);
+    const visited = new Set<string>([this.tab]);
+    const cycle = [this.tab];
+    let cur: string | undefined = targetTabId;
+    while (cur) {
+      if (cur === this.tab) return cycle;
+      if (visited.has(cur)) return null;
+      visited.add(cur);
+      cycle.push(cur);
+      cur = byTab.get(cur)?.following;
+    }
+    return null;
+  }
+
+  private buildOutboundPresence(): BankPresenceState {
+    const following = this.followingPeer()?.tabId;
+    return {
+      ...this.presenceState,
+      ...(following !== undefined ? { following } : {}),
+    };
+  }
+
   private pushPresence(forceImmediate = false): void {
     if (!this.isOnlineFn?.() || !this.sendPresenceFn || this.closed) return;
 
-    const payload = JSON.stringify(this.presenceState);
+    const outbound = this.buildOutboundPresence();
+    const payload = JSON.stringify(outbound);
     if (!forceImmediate && payload === this.lastSentPayload) {
       clearTimeout(this.presenceTimer);
       this.presenceTimer = undefined;
@@ -442,7 +498,7 @@ export class CollabPresenceService implements OnDestroy {
       this.presenceTimer = undefined;
       this.lastPresenceSentAt = now;
       this.lastSentPayload = payload;
-      this.sendPresenceFn({ ...this.presenceState });
+      this.sendPresenceFn(outbound);
       return;
     }
 
@@ -450,11 +506,12 @@ export class CollabPresenceService implements OnDestroy {
       this.presenceTimer = setTimeout(() => {
         this.presenceTimer = undefined;
         if (!this.isOnlineFn?.() || !this.sendPresenceFn || this.closed) return;
-        const latestPayload = JSON.stringify(this.presenceState);
+        const latest = this.buildOutboundPresence();
+        const latestPayload = JSON.stringify(latest);
         if (latestPayload === this.lastSentPayload) return;
         this.lastPresenceSentAt = Date.now();
         this.lastSentPayload = latestPayload;
-        this.sendPresenceFn({ ...this.presenceState });
+        this.sendPresenceFn(latest);
       }, PRESENCE_THROTTLE_MS - elapsed);
     }
   }

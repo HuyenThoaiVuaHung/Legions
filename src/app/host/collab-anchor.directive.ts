@@ -16,9 +16,10 @@ export class CollabAnchorDirective {
 
   readonly collabAnchor = input.required<string>();
   readonly collabField = input<string | undefined>(undefined);
+  readonly collabHighlight = input<boolean>(true);
 
   private readonly activePeers = computed(() => {
-    if (!this.presence || !this.presence.showCursors()) return [];
+    if (!this.collabHighlight() || !this.presence || !this.presence.showCursors()) return [];
     const anchorId = this.collabAnchor();
     if (!anchorId) return [];
     return this.presence.peersForAnchor(anchorId, this.collabField());

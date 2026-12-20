@@ -62,7 +62,7 @@
 } @else {
   @let current = list[idx];
   @let uploadDisabled = !!hosted && !hosted.canEdit();
-<div class="flex flex-col gap-3" [collabAnchor]="current.bankId ?? ''">
+<div class="flex flex-col gap-3" [collabAnchor]="current.bankId ?? ''" [collabHighlight]="false">
   @if (mediaError()) { <p role="alert" class="text-sm text-[var(--mat-sys-error)]">{{ mediaError() }}</p> }
   <div class="h-max w-full flex flex-wrap justify-between gap-4">
     <div class="flex flex-col gap-2 min-w-0 flex-1">

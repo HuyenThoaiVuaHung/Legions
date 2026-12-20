@@ -33,6 +33,7 @@
   <div
     class="w-full flex-1 group table-item item-shadow mb-1.5 py-2 px-4 rounded-xl box-border min-h-12 h-max items-center flex flex-row gap-3"
     [collabAnchor]="question.bankId ?? ''"
+    [collabHighlight]="false"
     cdkDrag
     [cdkDragDisabled]="!!hosted && (!hosted.canEdit() || !allowCreate())"
   >
