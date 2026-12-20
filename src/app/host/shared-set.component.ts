@@ -19,7 +19,7 @@ import { CollabPresenceService } from './collab-presence.service';
 import { HostedEditorSession } from './hosted-editor-session';
 import { HostStore } from './host.store';
 import { ApiService } from '../core/services/api.service';
-import { HostRibbon, RibbonStatusTone } from './host-ribbon';
+import { HostRibbon } from './host-ribbon';
 import { EmptyStateComponent } from '../components/empty-state/empty-state.component';
 import { ConfirmationDialogComponent, ConfirmationDialogData } from '../components/operator-dialog/confirmation-dialog.component';
 import { HostLoginDialogComponent } from './host-login-dialog.component';
@@ -91,36 +91,26 @@ export class SharedSetComponent implements OnInit, OnDestroy {
       this.ribbon.onRename.set(set?.item.access === 'owner' ? (name) => this.renameInline(name) : null);
 
       let label = '';
-      let tone: RibbonStatusTone = 'ok';
       if (set) {
         if (conn === 'revoked') {
           label = 'Hết quyền truy cập';
-          tone = 'error';
         } else if (err) {
           label = 'Lỗi lưu dữ liệu';
-          tone = 'error';
         } else if (conn === 'connecting') {
           label = 'Đang kết nối…';
-          tone = 'pending';
         } else if (!this.editor.online() || conn === 'disconnected') {
           label = 'Mất kết nối';
-          tone = 'warn';
         } else if (!this.editor.synced()) {
           label = 'Đang đồng bộ…';
-          tone = 'pending';
         } else if (this.editor.saving()) {
           label = 'Đang lưu…';
-          tone = 'pending';
         } else if (!this.editor.hasEditAccess()) {
           label = 'Chỉ xem';
-          tone = 'readonly';
         } else {
           label = 'Đã đồng bộ';
-          tone = 'ok';
         }
       }
       this.ribbon.status.set(label);
-      this.ribbon.statusTone.set(tone);
     });
 
     effect(() => {
@@ -419,7 +409,6 @@ export class SharedSetComponent implements OnInit, OnDestroy {
     this.ribbon.title.set('');
     this.ribbon.onRename.set(null);
     this.ribbon.status.set('');
-    this.ribbon.statusTone.set('ok');
     this.editor.close();
   }
 }

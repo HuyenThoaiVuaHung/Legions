@@ -6,7 +6,6 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { RouterLink } from '@angular/router';
 import { AssetService } from '../../core/services/asset.service';
 import { PaletteService } from '../../core/services/palette.service';
-import { HostRibbon, RibbonStatusTone } from '../../host/host-ribbon';
 
 export interface Crumb {
   label: string;
@@ -62,12 +61,7 @@ export interface Crumb {
         </span>
         @if (status(); as label) {
           <mat-chip-set class="navbar-status shrink-0 ml-1 sm:ml-2" role="status" aria-live="polite">
-            <mat-chip [class]="'status-chip status-tone-' + effectiveTone()">
-              <span class="status-chip-inner">
-                <span class="status-dot" aria-hidden="true"></span>
-                <span>{{ label }}</span>
-              </span>
-            </mat-chip>
+            <mat-chip>{{ label }}</mat-chip>
           </mat-chip-set>
         }
       </div>
@@ -91,58 +85,6 @@ export interface Crumb {
     .navbar-status {
       --mat-chip-container-height: 22px;
       --mat-chip-label-text-size: 11px;
-    }
-    .status-chip-inner {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.375rem;
-    }
-    .status-dot {
-      width: 0.4375rem;
-      height: 0.4375rem;
-      border-radius: 9999px;
-      flex: none;
-      background: currentColor;
-    }
-    .status-tone-ok {
-      --mat-chip-elevated-container-color: color-mix(in srgb, #10b981 14%, var(--mat-sys-surface-container));
-      --mat-chip-outline-color: color-mix(in srgb, #10b981 38%, transparent);
-      --mat-chip-label-text-color: color-mix(in srgb, #10b981 78%, var(--mat-sys-on-surface));
-    }
-    .status-tone-ok .status-dot { background: #10b981; }
-    .status-tone-pending {
-      --mat-chip-elevated-container-color: color-mix(in srgb, var(--mat-sys-primary) 12%, var(--mat-sys-surface-container));
-      --mat-chip-outline-color: color-mix(in srgb, var(--mat-sys-primary) 35%, transparent);
-      --mat-chip-label-text-color: var(--mat-sys-on-surface-variant);
-    }
-    .status-tone-pending .status-dot {
-      background: var(--mat-sys-primary);
-      animation: status-pulse 1.2s ease-in-out infinite;
-    }
-    .status-tone-readonly {
-      --mat-chip-elevated-container-color: var(--mat-sys-surface-container-high);
-      --mat-chip-outline-color: var(--mat-sys-outline-variant);
-      --mat-chip-label-text-color: var(--mat-sys-on-surface-variant);
-    }
-    .status-tone-readonly .status-dot { background: var(--mat-sys-outline); }
-    .status-tone-warn {
-      --mat-chip-elevated-container-color: color-mix(in srgb, #f59e0b 16%, var(--mat-sys-surface-container));
-      --mat-chip-outline-color: color-mix(in srgb, #f59e0b 45%, transparent);
-      --mat-chip-label-text-color: color-mix(in srgb, #f59e0b 80%, var(--mat-sys-on-surface));
-    }
-    .status-tone-warn .status-dot { background: #f59e0b; }
-    .status-tone-error {
-      --mat-chip-elevated-container-color: var(--mat-sys-error-container);
-      --mat-chip-outline-color: color-mix(in srgb, var(--mat-sys-error) 50%, transparent);
-      --mat-chip-label-text-color: var(--mat-sys-on-error-container);
-    }
-    .status-tone-error .status-dot { background: var(--mat-sys-error); }
-    @keyframes status-pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.35; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .status-tone-pending .status-dot { animation: none; }
     }
     .crumb-editable {
       appearance: none;
@@ -185,16 +127,11 @@ export interface Crumb {
 export class NavbarComponent {
   readonly trail = input<readonly Crumb[]>([]);
   readonly status = input('');
-  readonly statusTone = input<RibbonStatusTone | null>(null);
   protected readonly assets = inject(AssetService);
   private readonly palette = inject(PaletteService);
-  private readonly ribbon = inject(HostRibbon, { optional: true });
   private readonly crumbInput = viewChild<ElementRef<HTMLInputElement>>('crumbInput');
   protected readonly editingIndex = signal<number | null>(null);
   protected readonly editingValue = signal('');
-  protected readonly effectiveTone = computed<RibbonStatusTone>(
-    () => this.statusTone() ?? this.ribbon?.statusTone() ?? 'ok',
-  );
   protected readonly dark = computed(() => {
     const mode = this.palette.mode();
     return mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
